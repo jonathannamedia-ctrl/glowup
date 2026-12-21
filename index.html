@@ -48,15 +48,12 @@ ul,ol{padding-left:20px;margin:6px 0}li{margin:5px 0}
 #splash.go svg{transform:rotate(-90deg) scale(1)}
 @keyframes draw{to{stroke-dashoffset:0}}
 @keyframes letter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-#splash{transition:background-color .55s ease}
-#splash.out{background-color:rgba(10,10,11,0)}
-#splash .t{transition:opacity .3s ease,transform .5s ease}
-#splash.out .t{opacity:0;transform:translateY(8px)}
-#splash.out svg{transition:transform .8s cubic-bezier(.3,.9,.25,1),opacity .35s ease .55s;opacity:0}
+#splash .sw{transition:opacity .4s ease,transform .5s ease}
+#splash.out .sw{opacity:0;transform:scale(.96)}
 body.booting .app{opacity:0;transform:scale(.965)}
 body.booting .tabbar{opacity:0;transform:translateX(-50%) translateY(24px)}
-.app{transition:opacity .6s ease .15s,transform .8s cubic-bezier(.2,.8,.2,1) .15s}
-.tabbar{transition:opacity .6s ease .35s,transform .7s cubic-bezier(.2,.8,.2,1) .35s}
+.app{transition:opacity .5s ease,transform .6s cubic-bezier(.2,.8,.2,1)}
+.tabbar{transition:opacity .5s ease .2s,transform .6s cubic-bezier(.2,.8,.2,1) .2s}
 @media (prefers-reduced-motion:reduce){#splash.go #spR{animation:none;stroke-dashoffset:0}#splash .t span{animation:none!important;opacity:1}#splash.out{transform:none}body.booting .app,body.booting .tabbar{transform:none}.app{transform:none!important}}
 .spark{position:fixed;width:7px;height:7px;border-radius:50%;background:var(--acc);pointer-events:none;z-index:40}
 .conf{position:fixed;top:-12px;width:8px;height:14px;border-radius:2px;pointer-events:none;z-index:45}
@@ -178,6 +175,7 @@ body.booting .tabbar{opacity:0;transform:translateX(-50%) translateY(24px)}
   <p class="mute">Everything you do, in one place. Tap a section.</p>
   <div class="done-dec"><span class="chip">✓ NY session only</span><span class="chip">✓ Chuze Fitness Cypress</span><span class="chip">✓ Up 5:30 · lights out 10:00</span></div>
   <div id="planList"></div>
+  <p class="mute small" style="text-align:center;margin:24px 0 0">Glow Up · version <span id="verLbl"></span></p>
 </section>
 
 <style>
@@ -332,7 +330,7 @@ body.booting .tabbar{opacity:0;transform:translateX(-50%) translateY(24px)}
 <script>
 {
 /* auto-update: compare with version.txt each time the app opens */
-const BUILD="1797833094";
+const BUILD="1797833523";document.documentElement.dataset.build=BUILD;
 const checkUpdate=()=>fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();if(v&&v!==BUILD){try{sessionStorage.removeItem('gu_spl')}catch(e){}location.replace(location.pathname+'?v='+v+location.hash)}}).catch(()=>{});
 window.__upd=checkUpdate();
 addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
@@ -552,14 +550,13 @@ async function splash(){const sp=$('splash');if(!sp)return;
  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
  sp.classList.add('go');
  await wait(RM?400:1950);
- route();
- const sv=sp.querySelector('svg'),tg=$('ringfg')&&$('ringfg').closest('svg');
- if(sv&&tg&&!RM){const a=sv.getBoundingClientRect(),b=tg.getBoundingClientRect();
-  if(b.width>0){const k=b.width/a.width,dx=(b.left+b.width/2)-(a.left+a.width/2),dy=(b.top+b.height/2)-(a.top+a.height/2);
-   sv.style.transform=`translate(${dx}px,${dy}px) rotate(-90deg) scale(${k.toFixed(3)})`}}
- document.body.classList.remove('booting');sp.classList.add('out');
- setTimeout(()=>sp.remove(),1000)}
+ sp.classList.add('out');            // 1. splash content fades, screen stays black
+ await wait(RM?150:450);
+ sp.remove();                          // 2. splash gone: nothing of it is left on screen
+ document.body.classList.remove('booting');
+ route()}                              // 3. only now the app comes in
 
+$('verLbl').textContent=document.querySelector('script:not([src])')&&(document.documentElement.dataset.build||'');
 draw(false);
 let seen=false;try{seen=!!sessionStorage.getItem('gu_spl')}catch(e){}
 if(!seen)document.body.classList.add('booting');
