@@ -41,3 +41,4 @@
 - v2.8.1: sheets close by swiping down (handle anywhere, or content when scrolled to top; .sheet.drag). Scrollbars hidden globally.
 - v2.9: new splash (Lab boot): grid + scan line, lime tile springs in, W draws itself, ticks fill, WAKORA LAB decodes, glow ring, member No. from localStorage gu_mno (set in loadMembership). Once per session (gu_spl).
 - v2.9.1: icon choice travels as ?icon=NAME (head script stores it), because the installed app and Safari have separate storage. Picker shows Open in Safari (x-safari-) + Copy link + re-add steps.
+- v2.9.2: invite gate. Create account shows only the invite code ("Got an invite?") until check_invite passes (GATEOK), then email/password slide in. gate() sets title/button. DB trigger still enforces the code.

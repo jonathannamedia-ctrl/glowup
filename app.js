@@ -185,13 +185,21 @@ const JOIN = (() => { const m = (location.search + location.hash).match(/[?&#]jo
 if (JOIN && $("welStart")) $("welStart").textContent = "Accept your invite";
 (() => { const m = (location.search + location.hash).match(/[?&#]circle=([A-Za-z0-9]{4,12})/); if (m) { try { localStorage.setItem("gu_circle", m[1].toUpperCase()); } catch (e) {} } })();
 let invT, INVOK = null;
+/* invite gate: on "create account", only the code shows until it checks out, then email + password slide in */
+let GATEOK = false;
+function gate() { const open = !SIGNUP || GATEOK, was = !$("flEmail").hidden;
+  $("flEmail").hidden = !open; $("flPass").hidden = !open; $("pwMeter").hidden = !SIGNUP || !open;
+  $("liLbl").textContent = SIGNUP ? (open ? "Create account" : "Continue") : "Sign in";
+  if (SIGNUP) { $("authTitle").textContent = open ? "Create your account." : "Got an invite?";
+    $("authSub").textContent = open ? "Takes 10 seconds. Then we build your plan." : "Wakora Lab is invite-only. Enter the code from whoever invited you."; }
+  if (open && !was && SIGNUP) { ["flEmail", "flPass"].forEach((f, i) => { const el = $(f); el.classList.remove("reveal"); void el.offsetWidth; el.style.setProperty("--rd", i * 0.08 + "s"); el.classList.add("reveal"); }); } }
 async function checkInv() { const c = $("liInvite").value.trim().toUpperCase(), n = $("invNote");
   INVOK = null; n.className = "inv-note"; n.hidden = !SIGNUP;
-  if (c.length < 4) { n.textContent = "Wakora Lab is invite-only. Paste the code from your invite."; return; }
+  if (c.length < 4) { n.textContent = "No code? Ask a member to send you their invite link."; GATEOK = false; gate(); return; }
   n.textContent = "Checking…";
   try { const { data } = await sb.rpc("check_invite", { c }); if (c !== $("liInvite").value.trim().toUpperCase()) return;
-    if (data && data.ok) { INVOK = c; n.classList.add("ok"); n.textContent = data.by ? "✓ Invited by " + data.by + (data.no === 1 ? " · Founder of Wakora Lab" : data.no ? " · member No. " + String(data.no).padStart(3, "0") : "") : "✓ Invite accepted"; }
-    else { n.classList.add("bad"); n.textContent = "That code doesn't work. Ask whoever invited you for their link."; } }
+    if (data && data.ok) { INVOK = c; n.classList.add("ok"); GATEOK = true; gate(); n.textContent = data.by ? "✓ Invited by " + data.by + (data.no === 1 ? " · Founder of Wakora Lab" : data.no ? " · member No. " + String(data.no).padStart(3, "0") : "") : "✓ Invite accepted"; }
+    else { GATEOK = false; gate(); n.classList.add("bad"); n.textContent = "That code doesn't work. Ask whoever invited you for their link."; } }
   catch (e) { n.textContent = ""; } }
 const pad3 = n => String(n || 0).padStart(3, "0");
 const joinUrl = c => location.origin + location.pathname.replace(/index\.html$/, "") + "?join=" + c;
@@ -285,7 +293,7 @@ function setMode(up, quiet) { SIGNUP = up;
   $("liPass").autocomplete = up ? "new-password" : "current-password";
   $("forgotBtn").parentElement.hidden = up; $("pwMeter").hidden = !up; meter();
   $("flInvite").hidden = !up; $("invNote").hidden = !up; if (up) { if (!$("liInvite").value && JOIN) $("liInvite").value = JOIN; checkInv(); }
-  $("modeBtn").innerHTML = up ? "Have an account? <b>Sign in</b>" : "New here? <b>Create an account</b>";
+  $("modeBtn").innerHTML = up ? "Have an account? <b>Sign in</b>" : "Got an invite? <b>Create an account</b>"; gate();
   authErr("");
   if (!quiet) { const a = $("authScreen"); a.classList.remove("stg"); void a.offsetWidth; a.classList.add("stg"); } }
 function authErr(msg, field) { $("liErr").textContent = msg || ""; ["flInvite", "flEmail", "flPass"].forEach(f => $(f).classList.toggle("bad", !!msg && f === field));
@@ -299,6 +307,8 @@ $("liEye").addEventListener("click", () => { const i = $("liPass"), sh = i.type 
 $("modeBtn").addEventListener("click", () => setMode(!SIGNUP));
 $("authBack").addEventListener("click", () => { document.activeElement && document.activeElement.blur(); showWelcome(-1); });
 $("loginForm").addEventListener("submit", async e => { e.preventDefault(); document.activeElement && document.activeElement.blur();
+  if (SIGNUP && !GATEOK) { const b0 = $("liBtn"); if ($("liInvite").value.trim().length < 4) return authErr("Enter your invite code.", "flInvite");
+    busy(b0, true); await checkInv(); busy(b0, false); if (!GATEOK) return authErr("That invite code doesn't work.", "flInvite"); setTimeout(() => $("liEmail").focus(), 350); return; }
   const email = $("liEmail").value.trim(), password = $("liPass").value;
   if (!/^\S+@\S+\.\S+$/.test(email)) return authErr("Enter a valid email.", "flEmail");
   if (!password) return authErr("Enter your password.", "flPass");
