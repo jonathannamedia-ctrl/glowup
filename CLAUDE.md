@@ -14,3 +14,5 @@
 - Haptics: `haptic(kind)` toggles a hidden `<input switch>` (iOS 17.4+ Safari tick) or uses navigator.vibrate on Android. A capture click listener adds a light tick to selection taps.
 - Keyframe names must be unique in index.html (an old `pop` clashed once); new ones use popIn/stIn/inR/inL/outL/outR.
 - Demo mode starts signed out; any email/password signs in.
+- v2.2: animations ignore iOS Reduce Motion on purpose (RM = false; user wants them visible) and run slower. Hustle tab (ventures table, AI action "business" with mode ideas|plan). Alarm card uses an iOS Shortcut named "Glow Up Alarm" (Create Alarm with Shortcut Input) via shortcuts://run-shortcut. AI action "sleep" suggests wake/bed (onboarding "Suggest times for me" + Today "Ask AI"). Meals carry prep_min/how/buy (tap a meal for the recipe sheet). Workouts carry focus + per-exercise "how", from the user's train_style.
+- CSS class names must be unique too: `.meter` is the food tracker; the password bar is `.pwm`.

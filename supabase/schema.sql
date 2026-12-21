@@ -93,3 +93,16 @@ grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.profiles, public.days, public.weights, public.products, public.checkins, public.chat to authenticated;
 grant select on public.ai_usage to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
+
+-- v2.2: side hustle / business plans
+create table if not exists public.ventures (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  data jsonb not null,
+  done jsonb not null default '[]'::jsonb,
+  created_at timestamptz default now()
+);
+alter table public.ventures enable row level security;
+drop policy if exists own_rows on public.ventures;
+create policy own_rows on public.ventures for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant select, insert, update, delete on public.ventures to authenticated;

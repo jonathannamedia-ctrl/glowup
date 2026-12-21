@@ -1,5 +1,5 @@
 // Glow Up AI function (Supabase Edge Function named "ai").
-// Actions: plan, scan, coach, checkin. Needs the secret ANTHROPIC_API_KEY.
+// Actions: plan, scan, coach, checkin, sleep, business. Needs GEMINI_API_KEY (or ANTHROPIC_API_KEY).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const CORS = {
@@ -7,7 +7,7 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const LIMITS: Record<string, number> = { plan: 3, scan: 10, coach: 40, checkin: 3 }; // per user per day
+const LIMITS: Record<string, number> = { plan: 3, scan: 10, coach: 40, checkin: 3, sleep: 15, business: 8 }; // per user per day
 const SMART = "claude-sonnet-5-5"; // plan, scan, check-in
 const FAST = "claude-haiku-5-5";   // coach chat
 
@@ -69,9 +69,10 @@ const PLAN_SHAPE = `{
  "habits": [{"id": "short_id", "group": "Morning|Day|Night", "text": "habit they tick daily"}],
  "schedule": [{"time": "5:30", "text": "what to do", "flex": false}],
  "skincare": {"am": ["step"], "pm": ["step"], "notes": "1-2 sentences"},
- "workouts": [{"name": "Workout A", "exercises": [{"name": "Exercise", "sets": "3 × 8–12", "why": "short"}]}],
+ "training_style": "one line: the style you chose for them and why it fits their goal",
+ "workouts": [{"name": "Workout A", "focus": "short", "exercises": [{"name": "Exercise", "sets": "3 × 8–12", "why": "short", "how": "1-2 short form cues"}]}],
  "workout_notes": "how often, how to progress",
- "meals": {"Breakfast": [{"name": "", "desc": "", "protein": 40, "cal": 650}], "Lunch": [], "Dinner": [], "Snacks": []},
+ "meals": {"Breakfast": [{"name": "", "desc": "", "protein": 40, "cal": 650, "prep_min": 10, "how": ["short step"], "buy": "where to get it ready-made or the grab-and-go swap"}], "Lunch": [], "Dinner": [], "Snacks": []},
  "sections": [{"title": "Sleep", "subtitle": "short", "bullets": ["..."]}],
  "shopping": [{"item": "", "why": "", "price": "$15"}],
  "timeline": [{"when": "Week 1", "what": ""}]
@@ -106,8 +107,8 @@ Deno.serve(async (req) => {
 
     if (kind === "plan") {
       const answers = body.answers ?? {};
-      const text = await claude(SMART, `${RULES}\nYou write a complete personal glow-up plan as JSON only, no other text. Make every part specific to their answers (schedule around their wake time, job and school; food from their budget and dislikes; skincare for their skin concerns using products they already own when sensible; gym or home training based on their access). 10 to 14 habits. 8 to 14 schedule rows (flex: true for rows that move around work or school). Two workouts if they train 3 days a week. 4 options per meal slot, 6 snacks. Sections: Sleep, Under-eyes or Skin extras if relevant, Hair & grooming, Teeth & scent, Posture, Wardrobe. 6 to 10 shopping items, cheapest first. Timeline from Week 1 to Month 12. Shape:\n${PLAN_SHAPE}`,
-        [{ role: "user", content: `My answers: ${JSON.stringify(answers)}` }], 8000, true);
+      const text = await claude(SMART, `${RULES}\nYou write a complete personal glow-up plan as JSON only, no other text. Make every part specific to their answers (schedule around their wake time, job and school; food from their budget and dislikes; skincare for their skin concerns using products they already own when sensible; gym or home training based on their access). 10 to 14 habits. 8 to 14 schedule rows (flex: true for rows that move around work or school). Training must match their preferred training style and their goals (e.g. calisthenics at home, bodybuilding split at a gym, athletic or running focused), and their experience level; give one workout per training day pattern (2 to 4 workouts) and a "how" form cue for every exercise. Food must be EASY: 4 options per meal slot and 6 snacks, each with prep_min, 2 to 4 short "how" steps, and a "buy" line naming a common place or ready-made swap (grocery store, Trader Joe's, Costco, Chipotle, 7-Eleven style) so busy people can just grab it. Respect their food dislikes and budget. Sections: Sleep, Under-eyes or Skin extras if relevant, Hair & grooming, Teeth & scent, Posture, Wardrobe. 6 to 10 shopping items, cheapest first. Timeline from Week 1 to Month 12. Shape:\n${PLAN_SHAPE}`,
+        [{ role: "user", content: `My answers: ${JSON.stringify(answers)}` }], 12000, true);
       const plan = parseJSON(text);
       await admin.from("profiles").upsert({ id: user.id, name: answers.name ?? null, answers, plan, updated_at: new Date().toISOString() });
       return json({ plan });
@@ -132,6 +133,29 @@ Deno.serve(async (req) => {
         [...past, { role: "user", content: msg }], 700);
       await admin.from("chat").insert([{ user_id: user.id, role: "user", content: msg }, { user_id: user.id, role: "assistant", content: reply }]);
       return json({ reply });
+    }
+
+    if (kind === "sleep") {
+      const ans = body.answers ?? profile?.answers ?? {};
+      const text = await claude(SMART, `${RULES}\nYou suggest a realistic sleep window for this person. Consider their age (teens need 8 to 10 hours, adults 7 to 9), their fixed commitments, their goals and anything in their note. Prefer a consistent wake time every day. Reply as JSON only:\n{"wake":"6:30 AM","bed":"10:30 PM","sleep_hours":8,"why":"1-2 sentences tied to their life","tips":["3 short tips to make it stick"]}`,
+        [{ role: "user", content: `About me: ${JSON.stringify(ans)}. ${body.note ? "Right now: " + String(body.note).slice(0, 500) : ""}` }], 700, true);
+      return json({ sleep: parseJSON(text) });
+    }
+
+    if (kind === "business") {
+      const ans = profile?.answers ?? {};
+      if (body.mode === "ideas") {
+        const text = await claude(SMART, `${RULES}\nYou are also a practical small-business coach. Suggest side hustles that fit this person's age, time, budget, skills and interests. Legal, realistic, low startup cost first. No get-rich-quick, no gambling, no crypto trading schemes. Reply as JSON only:\n{"ideas":[{"name":"","pitch":"1 sentence","cost":"$0-50","time":"5 h/week","earn":"realistic first-month range","why":"why it fits them"}]} with 5 ideas.`,
+          [{ role: "user", content: `About me: ${JSON.stringify(ans)}. My interests or skills: ${String(body.interests ?? "").slice(0, 600)}` }], 1500, true);
+        return json(parseJSON(text));
+      }
+      const idea = String(body.idea ?? "").slice(0, 800);
+      if (!idea) return json({ error: "Describe your idea first." }, 400);
+      const text = await claude(SMART, `${RULES}\nYou are also a practical small-business coach. Turn this person's idea into a clear, step-by-step launch plan sized to their time and budget. Be honest about risks. Legal only. Reply as JSON only:\n{"name":"short business name or title","pitch":"1 sentence","customer":"who pays","offer":"what exactly they sell and for how much","startup_cost":"$","time_per_week":"","first_money":"the fastest honest way to make the first $100","steps":[{"title":"","detail":"1-2 sentences"}],"week1":["5 to 7 concrete tasks for this week"],"tools":["free or cheap tools"],"risks":["2 to 4"],"metrics":["2 to 3 numbers to track"]} with 6 to 10 steps.`,
+        [{ role: "user", content: `About me: ${JSON.stringify(ans)}. My idea: ${idea}. Budget: ${String(body.budget ?? "not given")}. Time per week: ${String(body.time ?? "not given")}.` }], 2500, true);
+      const data = parseJSON(text);
+      const { data: row } = await admin.from("ventures").insert({ user_id: user.id, data, done: [] }).select().single();
+      return json({ venture: row });
     }
 
     if (kind === "checkin") {
