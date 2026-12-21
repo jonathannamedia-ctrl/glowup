@@ -257,7 +257,9 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const dkey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const now=new Date(),today=dkey(now);
+const now=new Date(),today=dkey(new Date(Date.now()-4*3600e3));   // the day turns at 4 AM, like the widget
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&dkey(new Date(Date.now()-4*3600e3))!==today)location.reload()});
+addEventListener('pageshow',e=>{if(e.persisted&&dkey(new Date(Date.now()-4*3600e3))!==today)location.reload()});
 const cloud={db:null};
 
 /* ---------- routing ---------- */
@@ -290,12 +292,12 @@ let day=all[today]||{};
 const hr=now.getHours();
 $('dateLbl').textContent=now.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
 $('hello').textContent=(hr<12?'Morning':hr<17?'Afternoon':'Evening')+', Jonathan.';
-const odd=now.getDate()%2===1;
+const odd=new Date(Date.now()-4*3600e3).getDate()%2===1;
 $('tonight').textContent=odd?'Retinol night':'Niacinamide night';
 const check='<svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7"/></svg>';
 
-function streak(){let n=0,d=new Date();for(;;){const r=all[dkey(d)];if(!r||ids.filter(i=>r[i]).length<11)break;n++;d.setDate(d.getDate()-1)}return n}
-function weekGym(){const d=new Date(),m=new Date(d);m.setDate(d.getDate()-((d.getDay()+6)%7));let n=0;for(let x=new Date(m);x<=d;x.setDate(x.getDate()+1)){const r=all[dkey(x)];if(r&&r.gym)n++}return n}
+function streak(){let n=0,d=new Date(Date.now()-4*3600e3);for(;;){const r=all[dkey(d)];if(!r||ids.filter(i=>r[i]).length<11)break;n++;d.setDate(d.getDate()-1)}return n}
+function weekGym(){const d=new Date(Date.now()-4*3600e3),m=new Date(d);m.setDate(d.getDate()-((d.getDay()+6)%7));let n=0;for(let x=new Date(m);x<=d;x.setDate(x.getDate()+1)){const r=all[dkey(x)];if(r&&r.gym)n++}return n}
 function totalGymBefore(){return Object.keys(all).filter(k=>k<today&&all[k]&&all[k].gym).length}
 function drawList(){
  let h='',g='';
