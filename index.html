@@ -15,7 +15,7 @@
 <title>Wakora Lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<script>window.BUILD="1797882378";</script>
+<script>window.BUILD="1797887878";</script>
 <style>
 :root{color-scheme:dark;--bg:#0c0d0c;--card:#141614;--card2:#1b1e1a;--line:#262a24;--ink:#f1f3ec;--mute:#8d8c88;--acc:#c6f432;--acc2:#ddff7a;--hot:#ff6a4d;--ok:#8fd6ae;--warn:#ffc45a;--ease:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -984,6 +984,34 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
 .ichow ol li{margin:4px 0}
 
 .fl.reveal{animation:inUp .55s var(--spring) both;animation-delay:var(--rd,0s)}
+
+/* v3.0: water amounts, friends strip, profiles, pact editor, signatures, places */
+.wquick{grid-column:1/-1;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:2px -4px 0;padding:0 4px}.wquick .chip{flex:1 0 auto;justify-content:center;min-height:40px;cursor:pointer;color:var(--ink)}.wquick .wcus{border-color:var(--acc);color:var(--acc2)}
+.wamt{display:grid;grid-template-columns:1fr 130px;gap:10px;align-items:center;margin:8px 0 14px}.wamt input{font:700 34px Sora,sans-serif;min-height:68px;padding:8px 16px;border:1px solid var(--line);border-radius:18px;background:var(--card2);width:100%}.wamt .seg{margin:0}.set-row em{font-style:normal}.cx{color:var(--mute)}
+.fstrip{display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;margin:4px -18px 14px;padding:6px 18px}
+.fst{flex:none;width:64px;display:grid;justify-items:center;gap:7px;background:none;border:0;color:var(--ink);cursor:pointer;padding:0}.fst .av{width:58px;height:58px;font-size:22px;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--line)}.fst.hot .av{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--acc)}
+.fst small{font-size:12px;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fst.add .av{background:var(--card2);color:var(--acc);box-shadow:inset 0 0 0 1.5px var(--line);font-weight:400;font-size:28px}.fsa{position:relative}.fsa em{position:absolute;right:-5px;bottom:-5px;min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--hot);color:#160603;font:700 12px/22px Inter,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--bg)}
+[data-prof]{cursor:pointer}
+.prof-h{display:grid;justify-items:center;text-align:center;gap:4px;padding-top:6px}.prof-h h3{font-size:24px;margin:10px 0 0}.prof-h p{margin:6px 0 0}
+.prof-n{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}.prof-n div{background:var(--card2);border:1px solid var(--line);border-radius:16px;padding:12px 6px;text-align:center}.prof-n b{display:block;font:700 22px Sora,sans-serif}.prof-n small{color:var(--mute);font-size:12px}
+.prof-g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.pg{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;background:var(--card2)}.pg img,.pg video{width:100%;height:100%;object-fit:cover;display:block}.pg small{position:absolute;left:8px;bottom:6px;font-size:11px;color:#fff;text-shadow:0 1px 4px #000}.pg.tx{padding:10px}.pg.tx p{margin:0;font-size:12px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.pg.tx small{color:var(--mute);text-shadow:none}
+.rrow{display:grid;grid-template-columns:1fr 44px;gap:8px;margin-bottom:8px}.rrow .rule-in{margin:0;min-height:48px;font-size:16px}.rx{border:1px solid var(--line);background:var(--card2);border-radius:12px;font-size:22px;color:var(--mute);cursor:pointer}
+.pdays{display:flex;align-items:center;gap:10px;margin-top:10px}.pdays input{width:120px;min-height:52px;font:700 22px Sora,sans-serif;padding:8px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card2)}#pEnd{margin:8px 0 0}
+.pact-own{display:flex;justify-content:center;gap:22px;margin-top:10px}
+.sigs{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin:16px 0 4px}.sigx{height:52px;border-bottom:1.5px solid var(--line);display:flex;align-items:flex-end}.sigl.on .sigx{border-color:var(--acc)}.sigx svg{height:50px;width:100%;overflow:visible}.sigx path,.contract path{fill:none;stroke:var(--acc2);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}.sigx i{color:var(--acc2);padding-bottom:4px}.sigl small{color:var(--mute);font-size:12px;display:block;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.contract{background:var(--card2);border:1px solid var(--line);border-radius:18px;padding:18px}.contract h3{font-size:22px;margin:6px 0 10px}.contract p{margin:0 0 8px}
+.sigpad{position:relative;margin:14px 0;border-radius:18px;background:#0f110e;border:1.5px dashed rgba(198,244,50,.45);aspect-ratio:300/110;touch-action:none;user-select:none;-webkit-user-select:none}.sigpad canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}.sigpad i{position:absolute;left:24px;right:24px;bottom:24%;height:1px;background:var(--line);pointer-events:none}.sigh{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);pointer-events:none}
+.sigb{display:grid;grid-template-columns:110px 1fr;gap:10px}
+.plc-h{display:flex;justify-content:space-between;align-items:center;gap:10px}.plc-h b{font:700 18px Sora,sans-serif}.plc-h .btn{background:var(--card2);color:var(--ink);border:1px solid var(--line)}.plc-r{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:10px 0 0}.plc p{margin:10px 0 0}
+#mapOv{position:fixed;inset:0;z-index:29;background:var(--bg);display:none}.map-on #mapOv{display:grid;grid-template-rows:minmax(0,1fr) auto}.map-on{overflow:hidden}.map-on .tabbar{display:none}
+#mapBox{min-height:0;background:#151714}#mapBox .leaflet-tile-pane{filter:grayscale(1) invert(1) brightness(1.05) contrast(.88)}#mapBox .leaflet-control-attribution{background:rgba(12,13,12,.7);color:var(--mute);font-size:10px}#mapBox .leaflet-control-attribution a{color:var(--mute)}
+.mbtn{position:absolute;top:calc(env(safe-area-inset-top) + 14px);width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:rgba(20,22,20,.92);color:var(--ink);display:grid;place-items:center;z-index:1000;cursor:pointer}.mback{left:14px}.mloc{right:14px}
+.mpan{position:relative;z-index:1000;max-height:58vh;overflow-y:auto;background:var(--card);border-top:1px solid var(--line);border-radius:26px 26px 0 0;margin-top:-24px;padding:18px 18px calc(env(safe-area-inset-bottom) + 20px)}
+#mapOv{--ph:0px}.mcross{position:absolute;left:50%;z-index:999;transform:translate(-50%,-100%);color:var(--acc);pointer-events:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,.7))}.mcross .ic{width:44px;height:44px;fill:#121412;display:block}
+.mrowh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.mrowh>b{font:700 18px Sora,sans-serif}.mrowh span{display:inline-flex;align-items:center;gap:10px}.mhere{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -18px 14px;padding:0 18px}.mhere .chip{padding:5px 12px 5px 5px;flex:none}
+.mpin{position:absolute;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:6px;background:var(--acc);color:#121412;border-radius:99px;padding:6px 12px;font:600 13px Inter,sans-serif;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.5)}.mpin.o{background:var(--card);color:var(--ink);border:1px solid var(--line);padding:4px 12px 4px 4px}.mpin.o.here{border-color:var(--acc)}
+.medot{display:block;width:18px;height:18px;border-radius:50%;background:#f1f3ec;border:4px solid #c6f432;box-shadow:0 0 0 8px rgba(198,244,50,.2)}
+.mrange{width:100%;accent-color:var(--acc);height:32px}.plr{display:block;width:100%;text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:6px 0;color:var(--ink);cursor:pointer}.plr b{display:block}.plr small{color:var(--mute)}.cpy{color:var(--acc);font-weight:700}#sheet .steps-n{margin:14px 0}
 </style>
 <main class="screen" id="appScreen" hidden>
   <div class="amb" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -1020,8 +1048,9 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
     </div>
     <div class="card waterc" id="waterCard">
       <div class="bottle" id="wBottle"><div class="wfill" id="wFill"><svg class="wave" viewBox="0 0 120 20" preserveAspectRatio="none"><path d="M0 10 Q15 0 30 10 T60 10 T90 10 T120 10 V20 H0z"/></svg><svg class="wave w2" viewBox="0 0 120 20" preserveAspectRatio="none"><path d="M0 10 Q15 0 30 10 T60 10 T90 10 T120 10 V20 H0z"/></svg></div><i class="bub"></i><i class="bub"></i><i class="bub"></i></div>
-      <div class="wbody"><div class="kicker">Water</div><div class="wnum"><b id="wCount">0</b><span>/ <i id="wGoal">8</i> glasses</span></div><small class="mute" id="wOz">0 oz</small><div class="glasses" id="glasses"></div></div>
-      <div class="wbtns"><button type="button" id="wPlus" aria-label="Add a glass">+</button><button type="button" id="wMinus" aria-label="Remove a glass">−</button></div>
+      <div class="wbody"><div class="kicker">Water</div><div class="wnum"><b id="wCount">0</b><span>/ <i id="wGoal">64 oz</i></span></div><small class="mute" id="wOz">0 oz</small><div class="glasses" id="glasses"></div></div>
+      <div class="wbtns"><button type="button" id="wPlus" aria-label="Add a glass">+</button><button type="button" id="wMinus" aria-label="Undo the last drink">−</button></div>
+      <div class="wquick" id="wQuick"></div>
     </div>
     <div class="card alarm" id="alarmCard"><div><div class="kicker">Wake-up alarm</div><b class="altime" id="alTime">–</b><div class="mute small" id="alBed"></div></div>
       <div class="al-r"><button class="btn acc sm" id="alSet" type="button"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 10v3l2 2M5 4L2 7M19 4l3 3"/></svg>Set alarm</button><button class="btn ghost sm" id="alAI" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/></svg>Ask AI</button></div></div>
@@ -1118,7 +1147,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1797882378"></script>
-<script src="app.js?v=1797882378"></script>
+<script src="config.js?v=1797887878"></script>
+<script src="app.js?v=1797887878"></script>
 </body>
 </html>

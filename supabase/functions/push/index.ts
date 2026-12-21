@@ -3,10 +3,11 @@
 //   vapid  -> { key } public key for subscribing (makes the key pair on first use; private key never leaves the DB)
 //   notify -> { type, ... } a signed-in user tells us something happened; we verify it in the DB, then notify the right people
 //   cron   -> evening nudges (called every 30 min by pg_cron; only acts inside each person's window, once a day)
+//   place  -> { token, ev: arrive|leave, late } or GET ?place=TOKEN&e=arrive (from an iPhone Shortcuts automation). The token is the key.
 //   test   -> sends a test notification to the caller's own devices
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const APP = "https://jonathannamedia-ctrl.github.io/glowup/";
 const SUBJECT = APP;
@@ -130,7 +131,12 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
   if (t === "pact_start") {
     const { data: p } = await admin.from("pacts").select("id,title,ends,created_by,circle_id").eq("circle_id", b.cid).eq("ended", false).order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (!p || p.created_by !== me || !await once(admin, "pact:" + p.id)) return 0;
-    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: "New pact: " + short(p.title, 40), body: `${await who()} started it. Hold to sign it in the app.`, tag: "pact-" + p.id, url: APP + "#circle=" + p.circle_id });
+    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: "New pact: " + short(p.title, 40), body: `${await who()} started it. Open it and sign.`, tag: "pact-" + p.id, url: APP + "#circle=" + p.circle_id });
+  }
+  if (t === "pact_edit") {
+    const { data: p } = await admin.from("pacts").select("id,title,created_by,circle_id,edited_at").eq("id", b.pact).eq("ended", false).maybeSingle();
+    if (!p || p.created_by !== me || !p.edited_at || !recent(p.edited_at, 15) || !await once(admin, `pedit:${p.id}:${p.edited_at}`)) return 0;
+    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: "The pact changed", body: `${await who()} updated "${short(p.title, 40)}". Read it and sign again.`, tag: "pact-" + p.id, url: APP + "#circle=" + p.circle_id });
   }
   if (t === "pact_sign") {
     const { data: s } = await admin.from("pact_signs").select("pact_id").eq("pact_id", b.pact).eq("user_id", me).maybeSingle();
@@ -155,6 +161,16 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
     return sendTo(admin, [m.invited_by], "friends", { title: `${await who()} joined with your invite`, body: `Member No. ${String(m.member_no).padStart(3, "0")}. Pull them into a circle.`, url: APP + "#social" });
   }
   return 0;
+}
+
+// arrived at / left a place. Returns the place name, or null for a bad token.
+async function place(admin: DB, token: string, ev: string, late: boolean) {
+  if (!/^[a-f0-9]{64}$/.test(token) || (ev !== "arrive" && ev !== "leave")) return null;
+  const { data, error } = await admin.rpc("place_ping", { tok: token, ev, late }); if (error) { console.error(error); return null; }
+  if (!data) return null; let sent = 0;
+  if (!data.quiet && data.to?.length) { const n = await nameOf(admin, data.uid);
+    sent = await sendTo(admin, data.to, "places", { title: ev === "arrive" ? `${n} got to ${data.name}` : `${n} left ${data.name}`, body: ev === "arrive" ? "Just arrived." : "Just left.", tag: "place-" + data.pid, url: APP + "#social" }); }
+  return { name: data.name as string, sent };
 }
 
 // evening nudge: 2 hours to 1.5 hours before each person's lights-out, in their own time zone
@@ -191,7 +207,10 @@ Deno.serve(async (req) => {
     let secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     if (!secret) { try { secret = String(Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"))[0] ?? ""); } catch { secret = ""; } }
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, secret, { auth: { persistSession: false } });
+    if (req.method === "GET") { const q = new URL(req.url).searchParams, ev = q.get("e") ?? ""; const r = await place(admin, q.get("place") ?? "", ev, false);
+      return new Response(r ? `Wakora Lab: ${ev === "arrive" ? "got to" : "left"} ${r.name}` : "Wakora Lab: this link doesn't work anymore.", { status: r ? 200 : 404, headers: { ...CORS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }); }
     const body = await req.json().catch(() => ({}));
+    if (body.action === "place") { const r = await place(admin, String(body.token ?? ""), String(body.ev ?? ""), !!body.late); return r ? json(r) : json({ error: "Unknown place" }, 404); }
     if (body.action === "vapid") return json({ key: (await getKeys(admin)).pub });
     if (body.action === "cron") return json({ sent: await cron(admin) });
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");

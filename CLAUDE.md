@@ -42,3 +42,10 @@
 - v2.9: new splash (Lab boot): grid + scan line, lime tile springs in, W draws itself, ticks fill, WAKORA LAB decodes, glow ring, member No. from localStorage gu_mno (set in loadMembership). Once per session (gu_spl).
 - v2.9.1: icon choice travels as ?icon=NAME (head script stores it), because the installed app and Safari have separate storage. Picker shows Open in Safari (x-safari-) + Copy link + re-add steps.
 - v2.9.2: invite gate. Create account shows only the invite code ("Got an invite?") until check_invite passes (GATEOK), then email/password slide in. gate() sets title/button. DB trigger still enforces the code.
+
+## v3.0: water amounts, friends strip, pact editor + signatures, places + map
+- supabase/places.sql (RAN): pact_signs.sig (SVG path in a 300x110 box, only `[ML0-9 ]`), RPCs edit_pact (clears signatures), sign_pact (the only way to sign; direct insert revoked), circle_extra(cid) = signatures + place status. start_pact no longer auto-signs the owner. Tables places (own rows only; token = secret for the ping link), place_events (kept 7 days), loc_prefs.paused. is_minor() blocks places under 18. place_ping is service-role only.
+- Location: web apps get NO background location on iPhone. In-app = watchPosition while open (geoWatch/geoCheck). App closed = iPhone Shortcuts automation (Arrive/Leave, Run Immediately, Get Contents of URL) that GETs functions/v1/push?place=TOKEN&e=arrive|leave. Live coordinates are never sent to our server. Others see the place NAME only, unless show_pin.
+- Map: Leaflet in vendor/ (loaded on demand), OpenStreetMap tiles darkened with a CSS filter (keep the attribution), search = Nominatim on Enter only (their policy: no autocomplete, max 1/sec). Move to a paid tile host if usage grows. In app.js `L` may be shadowed: use window.L.
+- Water: day.water_oz is the truth, day.water = rounded glasses (circle_board casts it to int, keep it an integer), day.water_log for undo. gu_wu (oz|ml), gu_wq (quick buttons). plan.targets.water_oz = custom goal.
+- openProfile(id) = anyone's profile sheet ([data-prof]). Friends strip = #fStrip.

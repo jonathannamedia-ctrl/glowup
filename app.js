@@ -162,7 +162,7 @@ async function boot() {
 }
 function enter(how) { if (!P || !P.plan) { startOnboarding(P && P.answers, how || 1); return; }
   if (P.answers && /^A starter plan built on the basics/.test(P.plan.summary || "")) { const hs = P.plan.habits; P.plan = starterPlan(P.answers, P.plan); if (Array.isArray(hs) && hs.length) P.plan.habits = hs; saveProfile(); }
-  show("appScreen", how); drawAll(); setTimeout(() => { loadCircles(); pendingCircle(); if (!MEM) loadMembership(); pushBoot(); }, 900); }
+  show("appScreen", how); drawAll(); setTimeout(() => { loadCircles(); pendingCircle(); if (!MEM) loadMembership(); pushBoot(); loadPlaces().then(geoWatch); }, 900); }
 
 /* ---------- welcome ---------- */
 let carT = null, carI = 0, carHeld = false;
@@ -685,7 +685,7 @@ $("sheetBg").addEventListener("click", closeSheet);
 /* swipe the sheet down to close it (from the handle anywhere, or from the content when it's scrolled to the top) */
 (function () { const sh = $("sheet"), bg = $("sheetBg"); let y0 = 0, x0 = 0, dy = 0, t0 = 0, drag = false, ok = false;
   sh.addEventListener("touchstart", e => { if (!document.body.classList.contains("sheet-on") || e.touches.length > 1) return;
-    const t = e.touches[0], onGrab = !!e.target.closest(".grab"), inField = e.target.closest("input,textarea,select,.hscroll,.chips,.ptabs");
+    const t = e.touches[0], onGrab = !!e.target.closest(".grab"), inField = e.target.closest("input,textarea,select,.hscroll,.chips,.ptabs,.sigpad");
     ok = onGrab || (sh.scrollTop <= 0 && !inField); y0 = t.clientY; x0 = t.clientX; dy = 0; t0 = Date.now(); drag = false; }, { passive: true });
   sh.addEventListener("touchmove", e => { if (!ok) return; const t = e.touches[0], d = t.clientY - y0;
     if (!drag) { if (d > 8 && Math.abs(d) > Math.abs(t.clientX - x0) && sh.scrollTop <= 0) { drag = true; sh.classList.add("drag"); } else if (d < -4) { ok = false; return; } else return; }
@@ -698,7 +698,7 @@ $("sheetBg").addEventListener("click", closeSheet);
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
 $("meBtn").addEventListener("click", () => openSettings());
 document.addEventListener("click", async e => { if (e.target.closest("#rebuild")) { closeSheet(); startOnboarding(P && P.answers); }
-  if (e.target.closest("#signout")) { closeSheet(); await sb.auth.signOut(); try { localStorage.removeItem(cacheKey()); } catch (er) {} U = null; P = null; D = {}; W = []; PR = []; CH = []; CI = []; SP = null; FR2 = []; FEED = []; MEM = null; CIRCS = null; CIRC = null; openCid = null; showWelcome("up"); } });
+  if (e.target.closest("#signout")) { closeSheet(); await sb.auth.signOut(); try { localStorage.removeItem(cacheKey()); } catch (er) {} U = null; P = null; D = {}; W = []; PR = []; CH = []; CI = []; SP = null; FR2 = []; FEED = []; MEM = null; CIRCS = null; CIRC = null; openCid = null; MYPL = null; geoStop(); showWelcome("up"); } });
 
 function drawAll() { setTimeout(drawJournal, 0); setTimeout(drawInstallBanner, 1200); document.body.classList.toggle("calm", RM); today = dkey(nowDay()); sel = today; drawHead(); drawList(); drawRing(true); drawNow(); drawAlarm(); drawPlan(); drawThread(); drawProducts(); drawCI(); drawW(); drawHustle(); drawWater(); drawFood(); if (!DEMO || true) loadSocial().then(() => { syncStreak(); if (location.hash === "#social") drawSocial(); }).catch(() => {});
   $("timeline").innerHTML = (plan().timeline || []).map(r => `<div class="row"><b>${esc(r.when)}</b><span>${esc(r.what)}</span></div>`).join(""); }
@@ -818,7 +818,7 @@ $("menu").addEventListener("click", async e => { const b = e.target.closest("[da
 
 /* ---------- push notifications ---------- */
 const PUSH_OK = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-const NT_KINDS = [["circle", "Circle activity", "Someone locks in, joins, starts or signs a pact"], ["posts", "Friends' posts", "When a friend posts"], ["social", "Likes and comments", "On your posts"], ["friends", "Friends and invites", "Requests, and people who join with your link"], ["nudge", "Evening reminder", "2 hours before lights out if you're not locked in yet"]];
+const NT_KINDS = [["circle", "Circle activity", "Someone locks in, joins, starts or signs a pact"], ["places", "Places", "When someone in your circle gets to or leaves a place"], ["posts", "Friends' posts", "When a friend posts"], ["social", "Likes and comments", "On your posts"], ["friends", "Friends and invites", "Requests, and people who join with your link"], ["nudge", "Evening reminder", "2 hours before lights out if you're not locked in yet"]];
 let NPREFS = null, SWREG = null;
 function pushNote(b) { if (!sb || DEMO || !U) return; try { sb.functions.invoke("push", { body: Object.assign({ action: "notify" }, b) }).catch(() => {}); } catch (e) {} }
 function swReady() { if (!("serviceWorker" in navigator)) return Promise.resolve(null); if (SWREG) return Promise.resolve(SWREG);
@@ -1214,16 +1214,41 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-port
 
 /* ---------- water ---------- */
 function waterGoal() { const t = plan().targets || {}; if (+t.water_cups) return Math.min(16, +t.water_cups); const lb = +((W[W.length - 1] || {}).v) || +((P && P.answers && P.answers.weight) || 0); return lb ? Math.max(8, Math.min(14, Math.round(lb / 2 / 8))) : 8; }
-function drawWater(splash) { if (!$("waterCard")) return; const n = +day().water || 0, g = waterGoal(), pct = Math.min(1, n / g);
-  $("wFill").style.height = (8 + pct * 88) + "%"; tween($("wCount"), n); $("wGoal").textContent = g; $("wOz").textContent = n * 8 + " oz";
-  $("waterCard").classList.toggle("full", n >= g); $("wMinus").disabled = !n;
-  $("glasses").innerHTML = Array.from({ length: g }, (_, i) => `<button type="button" class="gl${i < n ? " on" : ""}${splash && i === n - 1 ? " pop" : ""}" data-gl="${i}" aria-label="${i + 1} glasses"><svg viewBox="0 0 20 24"><path d="M3 3h14l-2 18H5z"/><path class="w" d="M4.3 10h11.4L14.4 20H5.6z"/></svg></button>`).join("");
+const OZML = 29.5735, WU = () => { try { return localStorage.getItem("gu_wu") === "ml" ? "ml" : "oz"; } catch (e) { return "oz"; } };
+const waterOz = d => { d = d || day(); return d.water_oz != null ? +d.water_oz || 0 : (+d.water || 0) * 8; };
+const goalOz = () => { const t = plan().targets || {}; return +t.water_oz ? Math.max(24, Math.min(200, +t.water_oz)) : waterGoal() * 8; };
+const wShow = oz => WU() === "ml" ? Math.round(oz * OZML / 5) * 5 : Math.round(oz * 10) / 10;
+function wQuick() { try { const q = JSON.parse(localStorage.getItem("gu_wq")); if (Array.isArray(q) && q.length) return q.filter(x => x > 0 && x <= 128).slice(0, 5); } catch (e) {} return [12, 16.9, 24]; }
+function setQuick(q) { try { localStorage.setItem("gu_wq", JSON.stringify([...new Set(q)].sort((a, b) => a - b).slice(0, 5))); } catch (e) {} }
+function drawWater(splash) { if (!$("waterCard")) return; const oz = waterOz(), G = goalOz(), g = Math.max(1, Math.min(16, Math.round(G / 8))), n = Math.min(g, Math.floor(oz / (G / g) + 0.02)), pct = Math.min(1, oz / G), u = WU();
+  $("wFill").style.height = (8 + pct * 88) + "%"; if (Number.isInteger(wShow(oz))) tween($("wCount"), wShow(oz)); else $("wCount").textContent = wShow(oz); $("wGoal").textContent = wShow(G) + " " + u; $("wOz").textContent = oz >= G ? "Goal hit" : wShow(G - oz) + " " + u + " to go";
+  $("waterCard").classList.toggle("full", oz >= G); $("wMinus").disabled = !oz;
+  $("glasses").innerHTML = Array.from({ length: g }, (_, i) => `<button type="button" class="gl${i < n ? " on" : ""}${splash && i === n - 1 ? " pop" : ""}" data-gl="${i}" aria-label="${wShow((i + 1) * G / g)} ${u}"><svg viewBox="0 0 20 24"><path d="M3 3h14l-2 18H5z"/><path class="w" d="M4.3 10h11.4L14.4 20H5.6z"/></svg></button>`).join("");
+  $("wQuick").innerHTML = `<button type="button" class="chip wcus" id="wCustom">Custom</button>` + wQuick().map(q => `<button type="button" class="chip" data-wq="${q}">+${wShow(q)} ${u}</button>`).join("");
   if (splash) { const b = $("wBottle"); b.classList.remove("splash"); void b.offsetWidth; b.classList.add("splash"); } }
-function setWater(n) { const g = waterGoal(), before = +day().water || 0; n = Math.max(0, Math.min(30, n)); day().water = n; saveDay(sel); haptic(n > before && n >= g && before < g ? "ok" : undefined); drawWater(n > before);
-  if (n >= g && before < g) { toast("Water goal hit 💧"); setTimeout(confetti, 200); } }
-document.addEventListener("click", e => { if (e.target.closest("#wPlus")) setWater((+day().water || 0) + 1); if (e.target.closest("#wMinus")) setWater((+day().water || 0) - 1);
-  const gl = e.target.closest("[data-gl]"); if (gl) { const i = +gl.dataset.gl, n = +day().water || 0; setWater(i + 1 === n ? i : i + 1); } });
-
+/* water is stored in ounces (water_oz) plus whole glasses (water) for circles */
+function setWaterOz(oz, log) { const G = goalOz(), d = day(), before = waterOz(d); oz = Math.round(Math.max(0, Math.min(300, oz)) * 10) / 10; d.water_oz = oz; d.water = Math.round(oz / 8); d.water_log = log || []; saveDay(sel); haptic(oz >= G && before < G ? "ok" : undefined); drawWater(oz > before);
+  if (oz >= G && before < G) { toast("Water goal hit 💧"); setTimeout(confetti, 200); } }
+function addWater(a) { const d = day(); setWaterOz(waterOz(d) + a, [...(d.water_log || []), a].slice(-40)); }
+function waterSheet() { const u = WU();
+  openSheet(`<h3 style="margin-top:0">Add water</h3><div class="wamt"><input id="wAmt" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-label="Amount"><div class="seg sm" id="wUnit" style="--n:2"><i></i><button type="button" data-u="oz">oz</button><button type="button" data-u="ml">ml</button></div></div>
+    <button class="btn acc big" type="button" id="wAdd">Add it</button>
+    <div class="set-g" style="margin-top:14px"><div class="set-row"><span>Save as a quick button<small>Like your own bottle size</small></span>${tgl("wSave", false)}</div>
+    <div class="set-row"><span>Daily goal<small>In <em id="wGu">${u}</em></small></span><input id="wGoalIn" type="number" inputmode="numeric" value="${wShow(goalOz())}" aria-label="Daily goal"></div></div>
+    <p class="set-lbl">Your quick buttons</p><div class="chips" id="wQs"></div>`, () => { segTo($("wUnit"), u === "ml" ? 1 : 0); drawQs(); setTimeout(() => $("wAmt") && $("wAmt").focus(), 350); }); }
+function drawQs() { const el = $("wQs"); if (el) el.innerHTML = wQuick().map(q => `<button type="button" class="chip" data-wqx="${q}" aria-label="Remove ${wShow(q)} ${WU()}">${wShow(q)} ${WU()} <span class="cx">×</span></button>`).join(""); }
+document.addEventListener("click", e => { const T = e.target;
+  if (T.closest("#wPlus")) addWater(8);
+  if (T.closest("#wMinus")) { const L = (day().water_log || []).slice(), a = L.pop(); setWaterOz(waterOz() - (a || 8), L); }
+  const q = T.closest("[data-wq]"); if (q) addWater(+q.dataset.wq);
+  const gl = T.closest("[data-gl]"); if (gl) { const i = +gl.dataset.gl, G = goalOz(), g = Math.max(1, Math.min(16, Math.round(G / 8))), one = G / g, n = Math.floor(waterOz() / one + 0.02); setWaterOz((i + 1 === n ? i : i + 1) * one); }
+  if (T.closest("#wCustom")) { haptic(); waterSheet(); }
+  const un = T.closest("#wUnit button"); if (un) { haptic(); const g = goalOz(); try { localStorage.setItem("gu_wu", un.dataset.u); } catch (er) {} segTo($("wUnit"), un.dataset.u === "ml" ? 1 : 0); $("wGu").textContent = WU(); $("wGoalIn").value = wShow(g); drawQs(); drawWater(); }
+  const x = T.closest("[data-wqx]"); if (x) { haptic(); const l = wQuick().filter(v => v !== +x.dataset.wqx); if (!l.length) { toast("Keep at least one.", 1); return; } setQuick(l); drawQs(); drawWater(); }
+  if (T.closest("#wAdd")) { const v = parseFloat($("wAmt").value), oz = Math.round((WU() === "ml" ? v / OZML : v) * 10) / 10; if (!(oz > 0)) { toast("Type how much you drank.", 1); return; } if (oz > 128) { toast("That's over a gallon at once. Check the number.", 1); return; }
+    if ($("wSave").checked) { const l = wQuick(); if (l.length >= 5 && !l.includes(oz)) { toast("5 quick buttons max. Remove one first.", 1); return; } setQuick([...l, oz]); } addWater(oz); closeSheet(); } });
+document.addEventListener("change", e => { if (e.target.id !== "wGoalIn") return; const v = parseFloat(e.target.value), oz = Math.round(WU() === "ml" ? v / OZML : v); if (!(oz >= 24 && oz <= 200)) { toast(`Pick a goal between ${wShow(24)} and ${wShow(200)} ${WU()}.`, 1); e.target.value = wShow(goalOz()); return; }
+  P.plan = Object.assign({}, plan(), { targets: Object.assign({}, plan().targets, { water_oz: oz }) }); saveProfile(); haptic("ok"); toast("Goal saved"); drawWater(); });
 /* ---------- plan segments: Routine / Food / Products ---------- */
 function segTo(el, idx) { const bs = el.querySelectorAll("button"); el.style.setProperty("--n", bs.length); const i = el.querySelector("i"); if (i) i.style.transform = `translateX(${idx * 100}%)`; bs.forEach((b, j) => b.classList.toggle("on", j === idx)); }
 const PANES = ["routine", "food", "prodPane"];
@@ -1262,8 +1287,28 @@ async function drawSocial() { const v = $("v-social"); if (!v) return;
   if (!SP) { $("socHead").innerHTML = ""; $("socBody").innerHTML = `<div class="card soc-hero"><div class="soc-orbs"><i></i><i></i><i></i></div><h2>Level up together</h2><p class="mute">Post your progress, add friends, and climb the streak leaderboard.</p><button class="btn acc big" type="button" id="spMake">Make my profile</button></div>`; return; }
   await signUrls([SP.avatar_path]);
   $("socHead").innerHTML = `<button type="button" class="soc-me" id="spEdit">${AV(SP, "lg")}<span><b>${esc(SP.display_name || SP.username)}${FB(Object.assign({}, SP, { no: MEM && MEM.no }))}</b><small>@${esc(SP.username)}</small></span></button><span class="chip streakchip" title="Day streak" aria-label="${streak()} day streak"><i class="flame"></i><b>${streak()}</b><span>day streak</span></span><button type="button" class="soc-inv invOpen"><svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M12 5v14M5 12h14"/></svg>Invite</button>`;
-  $("socBody").innerHTML = `<div class="seg" id="socSeg" style="--n:4"><i></i><button type="button" data-s="circles">Circles</button><button type="button" data-s="feed">Feed</button><button type="button" data-s="board">Board</button><button type="button" data-s="friends">Friends${FR2.some(f => f.status === "pending" && f.addressee === U.id) ? ' <em class="dot2"></em>' : ""}</button></div><div id="socPane"></div>`;
-  socShow(socTab); }
+  $("socBody").innerHTML = `<div class="fstrip hscroll" id="fStrip"></div><div class="seg" id="socSeg" style="--n:4"><i></i><button type="button" data-s="circles">Circles</button><button type="button" data-s="feed">Feed</button><button type="button" data-s="board">Board</button><button type="button" data-s="friends">Friends${FR2.some(f => f.status === "pending" && f.addressee === U.id) ? ' <em class="dot2"></em>' : ""}</button></div><div id="socPane"></div>`;
+  drawStrip(); socShow(socTab); }
+async function drawStrip() { const el = $("fStrip"); if (!el) return; const ids = friendIds(), miss = ids.filter(id => !SPmap[id]);
+  if (miss.length) { const { data } = await sb.from("social_profiles").select("*").in("id", miss); (data || []).forEach(x => SPmap[x.id] = x); }
+  const L = ids.map(id => SPmap[id]).filter(Boolean).sort((a, b) => liveStreak(b) - liveStreak(a)); await signUrls(L.map(x => x.avatar_path)); if (!$("fStrip")) return;
+  const add = `<button type="button" class="fst add" id="fAdd"><span class="av">+</span><small>${L.length ? "Add" : "Add friends"}</small></button>`;
+  $("fStrip").innerHTML = L.map(x => { const st = liveStreak(x); return `<button type="button" class="fst${st ? " hot" : ""}" data-prof="${esc(x.id)}"><span class="fsa">${AV(x)}${st ? `<em>${st}</em>` : ""}</span><small>${esc((x.display_name || x.username || "").split(" ")[0])}</small></button>`; }).join("") + add; }
+/* anyone's profile */
+async function openProfile(id) { if (!id) return; haptic(); let u = SPmap[id]; const { data } = await sb.from("social_profiles").select("*").eq("id", id).maybeSingle(); if (data) u = SPmap[id] = data; if (!u) { toast("They haven't made a profile yet."); return; }
+  const me = id === U.id, f = FR2.find(x => x.requester === id || x.addressee === id);
+  const [po, cm] = await Promise.all([sb.from("posts").select("*").eq("user_id", id).order("created_at", { ascending: false }).limit(12), me ? { data: [] } : sb.from("circle_members").select("circle_id").eq("user_id", id)]);
+  const posts = (po && po.data) || [], both = ((cm && cm.data) || []).map(c => (CIRCS || []).find(x => x.id === c.circle_id)).filter(Boolean); await signUrls([u.avatar_path, ...posts.map(x => x.media_path)]);
+  const act = me ? `<button class="btn" type="button" id="spEdit">Edit profile</button>` : !f ? `<button class="btn acc" type="button" data-add="${esc(id)}">Add friend</button>` : f.status === "accepted" ? `<button class="btn ghost" type="button" data-unf="${esc(f.id)}">Remove friend</button>` : f.addressee === U.id ? `<button class="btn acc" type="button" data-acc="${esc(f.id)}">Accept request</button>` : `<button class="btn ghost" type="button" disabled>Request sent</button>`;
+  openSheet(`<div class="prof"><div class="prof-h">${AV(u, "xl")}<h3>${esc(u.display_name || u.username)}</h3>${FB(u)}<small class="mute">@${esc(u.username)}</small>${u.bio ? `<p>${esc(u.bio)}</p>` : ""}</div>
+    <div class="prof-n"><div><b>${me ? streak() : liveStreak(u)}</b><small>day streak</small></div><div><b>${Math.max(+u.best_streak || 0, me ? streak() : 0)}</b><small>best</small></div><div><b>${posts.length >= 12 ? "12+" : posts.length}</b><small>posts</small></div></div>
+    ${both.length ? `<p class="set-lbl">Circles together</p><div class="chips">${both.map(c => `<button type="button" class="chip" data-pcirc="${esc(c.id)}">${esc(c.name)}</button>`).join("")}</div>` : ""}
+    <p class="set-lbl">Posts</p>${posts.length ? `<div class="prof-g">${posts.map(x => { const url = x.media_path && urlCache[x.media_path]; return `<div class="pg${url ? "" : " tx"}">${url ? (x.media_type === "video" ? `<video src="${esc(url)}#t=0.1" muted playsinline preload="metadata" controls></video>` : `<img src="${esc(url)}" alt="${esc(x.caption || "")}" loading="lazy">`) : `<p>${esc(x.caption || "")}</p>`}<small>${ago(x.created_at)}</small></div>`; }).join("")}</div>` : `<p class="mute small">${me ? "You haven't posted yet." : f && f.status === "accepted" ? "No posts yet." : "Add them to see their posts."}</p>`}
+    <div style="margin-top:16px">${act}</div></div>`, null, 1); $("sheet").scrollTop = 0; }
+document.addEventListener("click", e => { const T = e.target;
+  if (T.closest("#fAdd")) { haptic(); socShow("friends"); setTimeout(() => $("fQ") && $("fQ").focus(), 300); return; }
+  const c = T.closest("[data-pcirc]"); if (c) { closeSheet(); openCid = c.dataset.pcirc; expand = {}; socShow("circles"); return; }
+  const b = T.closest("[data-prof]"); if (!b) return; const inner = T.closest("button,a,input,label"); if (inner && inner !== b) return; openProfile(b.dataset.prof); });
 function socShow(t) { socTab = t; segTo($("socSeg"), ["circles", "feed", "board", "friends"].indexOf(t)); const p = $("socPane"); p.classList.remove("pane-in"); void p.offsetWidth; p.classList.add("pane-in");
   if (t === "circles") drawCircles(); if (t === "feed") drawFeed(); if (t === "board") drawBoard(); if (t === "friends") drawFriends(); }
 document.addEventListener("click", e => { const b = e.target.closest("#socSeg button"); if (b) { haptic(); socShow(b.dataset.s); }
@@ -1308,16 +1353,16 @@ function drawCircles() { const p = $("socPane"); if (!p) return;
 async function drawCircle(quiet) { const p = $("socPane"); if (!p || !openCid) return;
   if (!quiet) p.innerHTML = `<button class="linkbtn cback" type="button" id="cBack">‹ Circles</button><div class="skel"></div><div class="skel"></div>`;
   let b; try { const { data, error } = await sb.rpc("circle_board", { cid: openCid, d: today }); if (error) throw error; b = data; } catch (e) { p.innerHTML = `<button class="linkbtn cback" type="button" id="cBack">‹ Circles</button><p class="mute">Couldn't load this circle.</p>`; return; }
-  if (openCid !== (b && b.circle && b.circle.id)) return; CIRC = b;
+  if (openCid !== (b && b.circle && b.circle.id)) return; let ex = null; try { const r = await sb.rpc("circle_extra", { cid: openCid }); if (!r.error) ex = r.data; } catch (e) {} if (openCid !== b.circle.id || !$("socPane")) return; b.extra = ex || { signs: [], places: [] }; CIRC = b;
   const ms = b.members || [], me = ms.find(m => m.me) || {}, pact = b.pact, mine = b.circle.mine;
   const pd = pact ? pactDay(pact) : null, signed = pact ? (pact.signed || []).includes(me.id) : false;
   const locked = ms.filter(m => m.total && m.done >= lockN(m)).length;
   const pactHtml = pact ? `<div class="card pact"><div class="pact-k">The pact · day ${pd.n} of ${pd.tot}</div><h3>${esc(pact.title)}</h3>
       ${(pact.rules || []).length ? `<ol class="pact-rules">${pact.rules.map(r => `<li>${esc(r)}</li>`).join("")}</ol>` : ""}
       <div class="pact-bar"><i style="width:${Math.round(pd.n / pd.tot * 100)}%"></i></div>
-      <div class="pact-sig">${ms.map(m => `<span class="sig ${(pact.signed || []).includes(m.id) ? "on" : ""}" title="${esc(m.name)}">${AV({ display_name: m.name, username: m.username, avatar_path: m.avatar }, "sm")}</span>`).join("")}<span class="mute small">${(pact.signed || []).length} of ${ms.length} signed</span></div>
-      ${signed ? "" : `<button class="btn acc big signbtn" type="button" id="pSign"><span class="fill"></span><span class="bl">Hold to sign the pact</span></button>`}
-      ${mine ? `<button class="linkbtn" type="button" id="pNew" style="margin-top:8px">Start a new pact</button>` : ""}</div>`
+      <div class="sigs">${ms.map(m => { const on = (pact.signed || []).includes(m.id), g = (b.extra.signs || []).find(x => x.id === m.id); return `<div class="sigl${on ? " on" : ""}"><div class="sigx">${on ? (g && g.sig ? sigSvg(g.sig) : `<i>Signed</i>`) : ""}</div><small>${esc(m.me ? "You" : m.name)}${on && g && g.at ? " · " + new Date(g.at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : on ? "" : " · not signed"}</small></div>`; }).join("")}</div>
+      ${signed && ((b.extra.signs || []).find(x => x.id === me.id) || {}).sig ? "" : `<button class="btn acc big" type="button" id="pSignOpen">${signed ? "Add your signature" : "Read it and sign"}</button>`}
+      ${mine ? `<div class="pact-own"><button class="linkbtn" type="button" id="pEdit">Edit pact</button><button class="linkbtn" type="button" id="pNew">Start a new one</button></div>` : ""}</div>`
     : `<div class="card pact empty"><h3>No pact yet</h3><p class="mute small">A pact is a promise with an end date: "30 days locked in, gym 4x a week, no phone in bed". Everyone signs it. Then the app counts who kept it.</p>${mine ? `<button class="btn acc" type="button" id="pNew">Make the pact</button>` : `<p class="mute small">The circle owner starts it.</p>`}</div>`;
   const row = m => { const pct = m.total ? m.done / m.total : 0, open = expand[m.id];
     const tags = [m.streak != null ? `<span class="tg"><i class="flame"></i>${m.streak}</span>` : "", m.gym != null ? `<span class="tg ${m.gym ? "on" : ""}">${m.gym ? "Trained" : "No gym yet"}</span>` : "", m.water != null ? `<span class="tg">${m.water} water</span>` : "", m.cal != null ? `<span class="tg">${m.cal} cal</span>` : "", pact ? `<span class="tg">${m.kept || 0}/${pd.n} pact days</span>` : ""].join("");
@@ -1331,6 +1376,7 @@ async function drawCircle(quiet) { const p = $("socPane"); if (!p || !openCid) r
   p.innerHTML = `<button class="linkbtn cback" type="button" id="cBack">‹ Circles</button>
     <div class="circ-head"><div><h2>${esc(b.circle.name)}</h2><p class="mute small">${ms.length} ${ms.length === 1 ? "person" : "people"} · ${locked} locked in today</p></div><button type="button" class="soc-inv" id="cInv"><svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M12 5v14M5 12h14"/></svg>Add</button></div>
     ${pactHtml}
+    ${placesCard(b)}
     <div class="set-lbl" style="display:flex;justify-content:space-between;align-items:center"><span>Today</span><button class="linkbtn" type="button" id="cShare">What I share</button></div>
     <div class="mlist">${ms.map(row).join("")}</div>
     ${ms.length < 2 ? `<p class="mute small" style="text-align:center">Just you so far. Tap Add to bring people in.</p>` : ""}
@@ -1346,13 +1392,44 @@ function shareSheet() { const me = CIRC && (CIRC.members || []).find(m => m.me);
 async function saveShare() { const me = CIRC && (CIRC.members || []).find(m => m.me); if (!me) return; const s = {}; SHARE_KEYS.forEach(([k]) => { const el = $("sh_" + k); s[k] = el ? el.checked : !!(me.share || {})[k]; }); me.share = s;
   const { error } = await sb.from("circle_members").update({ share: s }).eq("circle_id", openCid).eq("user_id", U.id); if (error) toast("Couldn't save. Try again.", 1); else { haptic("ok"); drawCircle(true); } }
 const RULE_IDEAS = ["Hit 80% of my checklist every day", "Gym at least 4 times a week", "No phone in bed", "Journal every night", "Sleep by 11 PM", "No junk food on weekdays"];
-function pactSheet() { const len = [7, 14, 30, 60, 90];
-  openSheet(`<h3 style="margin-top:0">Make the pact</h3><p class="mute small" style="margin-top:-6px">Short and clear. Everyone in the circle signs it, and the app counts the days each person keeps it (80% of their checklist).</p>
-    <label class="field"><span>Name it</span><input id="pT" maxlength="60" value="30-day lock in"></label>
-    <p class="set-lbl">How long</p><div class="chips" id="pLen">${len.map(n => `<button type="button" class="chip ${n === 30 ? "on" : ""}" data-len="${n}">${n} days</button>`).join("")}</div>
-    <p class="set-lbl">The rules (up to 5)</p><div id="pRules">${[0, 1, 2].map(i => `<input class="rule-in" maxlength="80" placeholder="Rule ${i + 1}" value="${i === 0 ? esc(RULE_IDEAS[0]) : ""}">`).join("")}</div>
-    <div class="chips" style="margin-top:8px">${RULE_IDEAS.slice(1).map(r => `<button type="button" class="chip" data-rule="${esc(r)}">+ ${esc(r)}</button>`).join("")}</div>
-    <button class="btn acc big" type="button" id="pactGo" style="margin-top:16px"><span class="bl">Start the pact</span><span class="spin"></span></button>`, null, 1); }
+const sigSvg = d => /^[ML0-9 ]+$/.test(d || "") ? `<svg viewBox="0 0 300 110" aria-hidden="true"><path d="${d}"/></svg>` : "";
+const MAXR = 10; let PEDIT = null;
+const ruleRow = v => `<div class="rrow"><input class="rule-in" maxlength="120" placeholder="Type a rule" value="${esc(v || "")}"><button type="button" class="rx" aria-label="Remove rule">×</button></div>`;
+function pactSheet(ed) { PEDIT = ed || null; const len = [7, 14, 30, 60, 90], tot = ed ? pactDay(ed).tot : 30, cus = !len.includes(tot), rules = ed ? (ed.rules || []) : [RULE_IDEAS[0]];
+  openSheet(`<h3 style="margin-top:0">${ed ? "Edit the pact" : "Make the pact"}</h3><p class="mute small" style="margin-top:-6px">${ed ? "Saving changes clears the signatures, so everyone signs the new version. Your days so far still count." : "Short and clear. Everyone signs it, and the app counts the days each person keeps it (80% of their checklist)."}</p>
+    <label class="field"><span>Name it</span><input id="pT" maxlength="60" value="${esc(ed ? ed.title : "30-day lock in")}"></label>
+    <p class="set-lbl">How long</p><div class="chips" id="pLen">${len.map(n => `<button type="button" class="chip ${n === tot ? "on" : ""}" data-len="${n}">${n} days</button>`).join("")}<button type="button" class="chip ${cus ? "on" : ""}" data-len="c">Custom</button></div>
+    <div class="pdays" id="pDaysW"${cus ? "" : " hidden"}><input id="pDays" type="number" inputmode="numeric" min="1" max="365" value="${tot}" aria-label="Days"><span>days</span></div><p class="mute small" id="pEnd"></p>
+    <p class="set-lbl">The rules</p><div id="pRules">${rules.map(ruleRow).join("")}</div>
+    <button type="button" class="linkbtn" id="pAddR">+ Add a rule</button>
+    <div class="chips" style="margin-top:8px">${RULE_IDEAS.filter(r => !rules.includes(r)).map(r => `<button type="button" class="chip" data-rule="${esc(r)}">+ ${esc(r)}</button>`).join("")}</div>
+    <button class="btn acc big" type="button" id="pactGo" style="margin-top:16px"><span class="bl">${ed ? "Save and re-sign" : "Start the pact"}</span><span class="spin"></span></button>`, pEnd, 1); }
+const pLenVal = () => { const v = (($("pLen").querySelector(".on") || {}).dataset || {}).len; return v === "c" ? Math.round(+$("pDays").value) || 0 : +v || 30; };
+function pEnd() { const n = pLenVal(), el = $("pEnd"); if (!el) return; if (n < 1 || n > 365) { el.textContent = "Pick 1 to 365 days."; return; } const nm = $("pT"); if (!PEDIT && /^\d+-day lock in$/.test(nm.value)) nm.value = n + "-day lock in"; const d = kd(PEDIT ? PEDIT.starts : today); d.setDate(d.getDate() + n - 1); el.textContent = (PEDIT ? "Counted from day 1. " : "") + "Ends " + d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: d.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined }); }
+document.addEventListener("input", e => { if (e.target.id === "pDays") pEnd(); });
+/* sign with your finger */
+let SIG = [];
+function signSheet() { const p = CIRC && CIRC.pact; if (!p) return; const me = (CIRC.members || []).find(m => m.me) || {}, pd = pactDay(p); SIG = [];
+  openSheet(`<div class="contract"><p class="pact-k">The pact</p><h3>${esc(p.title)}</h3><p>I, <b>${esc((SP && SP.display_name) || (P && P.name) || me.name || "me")}</b>, am in for ${pd.tot} days, until ${kd(p.ends).toLocaleDateString(undefined, { month: "long", day: "numeric" })}. I will:</p>
+    <ol>${(p.rules || []).map(r => `<li>${esc(r)}</li>`).join("") || "<li>Hit 80% of my checklist every day</li>"}</ol><p class="mute small">${esc(CIRC.circle.name)} will see if I don't.</p></div>
+    <div class="sigpad" id="sigPad"><canvas id="sigC"></canvas><span class="sigh" id="sigH">Sign here with your finger</span><i></i></div>
+    <div class="sigb"><button class="btn ghost" type="button" id="sigClr">Clear</button><button class="btn acc" type="button" id="sigGo" disabled><span class="bl">Sign it</span><span class="spin"></span></button></div>`, () => setTimeout(sigInit, 60), 1); }
+function sigInit() { const c = $("sigC"); if (!c) return; const w = c.clientWidth, h = c.clientHeight, r = Math.min(3, devicePixelRatio || 1), x = c.getContext("2d"); c.width = w * r; c.height = h * r; x.scale(r, r); x.lineWidth = 3; x.lineCap = x.lineJoin = "round"; x.strokeStyle = "#ddff7a"; let cur = null;
+  const at = e => { const b = c.getBoundingClientRect(); return [Math.max(0, Math.min(300, Math.round((e.clientX - b.left) / b.width * 300))), Math.max(0, Math.min(110, Math.round((e.clientY - b.top) / b.height * 110)))]; };
+  const px = p => [p[0] / 300 * w, p[1] / 110 * h];
+  c.addEventListener("pointerdown", e => { e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (er) {} cur = [at(e)]; SIG.push(cur); $("sigH").hidden = true; });
+  c.addEventListener("pointermove", e => { if (!cur) return; const p = at(e), l = cur[cur.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 2) return; cur.push(p); x.beginPath(); x.moveTo(...px(l)); x.lineTo(...px(p)); x.stroke(); $("sigGo").disabled = sigLen() < 40; });
+  ["pointerup", "pointercancel"].forEach(v => c.addEventListener(v, () => { cur = null; })); }
+const sigLen = () => SIG.reduce((n, a) => n + a.slice(1).reduce((m, p, i) => m + Math.hypot(p[0] - a[i][0], p[1] - a[i][1]), 0), 0);
+const sigPath = () => { let st = 1, d = ""; do { d = SIG.filter(a => a.length > 1).map(a => a.filter((_, i) => i % st === 0 || i === a.length - 1).map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join("")).join(""); st++; } while (d.length > 8800 && st < 12); return d; };
+document.addEventListener("click", async e => { const T = e.target;
+  if (T.closest("#pSignOpen")) { haptic(); signSheet(); }
+  if (T.closest("#pEdit")) { haptic(); if (CIRC && CIRC.pact) pactSheet(CIRC.pact); }
+  if (T.closest("#pAddR")) { haptic(); const w = $("pRules"); if (w.children.length >= MAXR) { toast(`${MAXR} rules max. Fewer rules get kept.`, 1); return; } w.insertAdjacentHTML("beforeend", ruleRow("")); w.lastElementChild.querySelector("input").focus(); }
+  const rx = T.closest(".rx"); if (rx) { haptic(); rx.parentElement.remove(); }
+  if (T.closest("#sigClr")) { haptic(); SIG = []; const c = $("sigC"); c.getContext("2d").clearRect(0, 0, c.width, c.height); $("sigH").hidden = false; $("sigGo").disabled = true; }
+  const go = T.closest("#sigGo"); if (go && CIRC && CIRC.pact) { const pid = CIRC.pact.id; busy(go, true); const { error } = await sb.rpc("sign_pact", { pid, s: sigPath() }); busy(go, false); if (error) { haptic("err"); toast("Couldn't sign. Try again.", 1); return; }
+    pushNote({ type: "pact_sign", pact: pid }); closeSheet(); haptic("ok"); if (typeof confetti === "function") confetti(); toast("Signed. Now keep it."); drawCircle(true); } });
 function circleNewSheet(join) { openSheet(join ? `<h3 style="margin-top:0">Join a circle</h3><label class="field"><span>Circle code</span><input id="cCode" maxlength="12" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.18em" placeholder="ABC123"></label><button class="btn acc big" type="button" id="cJoinGo"><span class="bl">Join</span><span class="spin"></span></button>`
   : `<h3 style="margin-top:0">New circle</h3><p class="mute small" style="margin-top:-6px">Name it after what you're locking in on, or just your crew.</p><label class="field"><span>Circle name</span><input id="cName" maxlength="30" placeholder="e.g. 5AM Club"></label><button class="btn acc big" type="button" id="cNewGo"><span class="bl">Create circle</span><span class="spin"></span></button>`);
   setTimeout(() => { const i = $(join ? "cCode" : "cName"); if (i) i.focus(); }, 350); }
@@ -1361,14 +1438,6 @@ function go(v) { if (location.hash !== "#" + v) location.hash = "#" + v; else if
 async function joinByCode(code) { const { data, error } = await sb.rpc("join_circle", { c: code }); if (error || !data || !data.ok) { toast((data && data.error) || "Couldn't join that circle.", 1); return false; }
   if (!data.already) pushNote({ type: "circle_join", cid: data.id }); haptic("ok"); toast(data.already ? "You're already in " + data.name : "You're in " + data.name); CIRCS = null; await loadCircles(); go("social"); openCircleView(data.id); return true; }
 async function pendingCircle() { let c = ""; try { c = localStorage.getItem("gu_circle") || ""; } catch (e) {} if (!c || !U) return; try { localStorage.removeItem("gu_circle"); } catch (e) {} await joinByCode(c); }
-let holdT = null;
-function startHold(b) { b.classList.add("holding"); haptic(); holdT = setTimeout(async () => { b.classList.remove("holding"); b.classList.add("done"); haptic("ok");
-  const pid = CIRC && CIRC.pact && CIRC.pact.id; if (!pid) return; const { error } = await sb.from("pact_signs").insert({ pact_id: pid, user_id: U.id }); if (!error) pushNote({ type: "pact_sign", pact: pid });
-  if (error && !/duplicate/i.test(error.message)) { toast("Couldn't sign. Try again.", 1); b.classList.remove("done"); return; }
-  if (typeof confetti === "function") confetti(); toast("Signed. Now keep it."); setTimeout(() => drawCircle(true), 900); }, 1200); }
-function stopHold(b) { if (b && !b.classList.contains("done")) b.classList.remove("holding"); clearTimeout(holdT); }
-document.addEventListener("pointerdown", e => { const b = e.target.closest("#pSign"); if (b) { e.preventDefault(); startHold(b); } });
-["pointerup", "pointercancel", "pointerleave"].forEach(ev => document.addEventListener(ev, e => { const b = e.target.closest && e.target.closest("#pSign"); if (b || holdT) stopHold($("pSign")); }, true));
 document.addEventListener("change", e => { if (e.target.id && e.target.id.startsWith("sh_")) saveShare(); });
 document.addEventListener("click", async e => { const t = e.target;
   const cc = t.closest("[data-circ]"); if (cc) { haptic(); openCircleView(cc.dataset.circ); return; }
@@ -1382,19 +1451,108 @@ document.addEventListener("click", async e => { const t = e.target;
   if (t.closest("#cInv")) { haptic(); if (!MEM) await loadMembership(); circleInvite(); }
   if (t.closest("#cShare")) { haptic(); shareSheet(); }
   if (t.closest("#pNew")) { haptic(); pactSheet(); }
-  const lc = t.closest("#pLen .chip"); if (lc) { $("pLen").querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x === lc)); haptic(); }
+  const lc = t.closest("#pLen .chip"); if (lc) { $("pLen").querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x === lc)); haptic(); const c = lc.dataset.len === "c"; $("pDaysW").hidden = !c; if (c) $("pDays").focus(); else $("pDays").value = lc.dataset.len; pEnd(); }
   const rc = t.closest("[data-rule]"); if (rc) { const ins = [...document.querySelectorAll(".rule-in")]; let empty = ins.find(i => !i.value.trim());
-    if (!empty && ins.length < 5) { empty = document.createElement("input"); empty.className = "rule-in"; empty.maxLength = 80; $("pRules").appendChild(empty); }
+    if (!empty && ins.length < MAXR) { $("pRules").insertAdjacentHTML("beforeend", ruleRow("")); empty = $("pRules").lastElementChild.querySelector("input"); }
+    if (!empty) toast(`${MAXR} rules max. Fewer rules get kept.`, 1);
     if (empty) { empty.value = rc.dataset.rule; rc.remove(); haptic(); } }
   if (t.closest("#pactGo")) { const title = $("pT").value.trim(); if (title.length < 2) { toast("Name the pact.", 1); return; }
-    const days = +(($("pLen").querySelector(".on") || {}).dataset || {}).len || 30, rules = [...document.querySelectorAll(".rule-in")].map(i => i.value.trim()).filter(Boolean).slice(0, 5);
-    const b = $("pactGo"); busy(b, true); const { error } = await sb.rpc("start_pact", { cid: openCid, t: title, r: rules, days }); busy(b, false); if (!error) pushNote({ type: "pact_start", cid: openCid });
-    if (error) { toast(error.message || "Couldn't start it.", 1); return; } closeSheet(); haptic("ok"); if (typeof confetti === "function") confetti(); toast("Pact started. Get everyone to sign."); drawCircle(true); }
+    const days = pLenVal(), rules = [...document.querySelectorAll(".rule-in")].map(i => i.value.trim()).filter(Boolean).slice(0, MAXR), ed = PEDIT;
+    if (days < 1 || days > 365) { toast("Pick 1 to 365 days.", 1); return; } if (!rules.length) { toast("Add at least one rule.", 1); return; }
+    const b = $("pactGo"); busy(b, true); const { error } = await (ed ? sb.rpc("edit_pact", { pid: ed.id, t: title, r: rules, days }) : sb.rpc("start_pact", { cid: openCid, t: title, r: rules, days })); busy(b, false);
+    if (error) { toast(error.message || "Couldn't save it.", 1); return; } pushNote(ed ? { type: "pact_edit", pact: ed.id } : { type: "pact_start", cid: openCid });
+    haptic("ok"); await drawCircle(true); signSheet(); }
   if (t.closest("#cLeave")) { const b = t.closest("#cLeave"); const mine = CIRC && CIRC.circle.mine;
     if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = mine ? "Tap again to delete it for everyone" : "Tap again to leave"; haptic("err"); return; }
     const r = mine ? await sb.from("circles").delete().eq("id", openCid) : await sb.from("circle_members").delete().eq("circle_id", openCid).eq("user_id", U.id);
     if (r.error) { toast("Couldn't do that. Try again.", 1); return; } toast(mine ? "Circle deleted" : "You left the circle"); openCid = null; CIRC = null; CIRCS = null; drawCircles(); }
   if (t.closest("#circleCard")) { haptic(); const c = (CIRCS || [])[0]; go("social"); if (c) openCircleView(c.id); else socShow("circles"); } });
+/* ---------- places + map ----------
+   Live location never leaves the phone. The server only hears "got to X" / "left X" for places the person added. */
+let MYPL = null, LPAUSE = false, geoId = null, MAP = null, MLAY = null, MEDIT = null, MEPOS = null, MCENT = null;
+const FT = m => { const f = m * 3.28084; return f < 1000 ? Math.round(f / 10) * 10 + " ft" : (m / 1609.34).toFixed(2).replace(/0$/, "") + " mi"; };
+const hav = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(x)); };
+const PIN = `<svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>`;
+async function loadPlaces() { if (!U) return; try { const [a, b, c] = await Promise.all([sb.from("places").select("*").eq("user_id", U.id).order("created_at"), sb.from("place_events").select("place_id,kind,at").eq("user_id", U.id).order("at", { ascending: false }).limit(60), sb.from("loc_prefs").select("paused").eq("user_id", U.id).maybeSingle()]);
+    if (a.error) throw a.error; MYPL = (a.data || []).map(p => Object.assign({}, p, { last: ((b.data || []).find(e => e.place_id === p.id) || {}).kind || null })); LPAUSE = !!(c.data && c.data.paused); } catch (e) { MYPL = MYPL || []; } }
+/* while the app is open: notice arriving and leaving without a shortcut */
+async function geoWatch(force) { if (geoId !== null || !navigator.geolocation || !(MYPL || []).some(p => p.circles.length)) return;
+  if (!force) { try { const st = await navigator.permissions.query({ name: "geolocation" }); if (st.state !== "granted") return; } catch (e) { return; } }
+  geoId = navigator.geolocation.watchPosition(p => { MEPOS = p.coords; drawMe(); geoCheck(p.coords); }, () => {}, { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 }); }
+function geoStop() { if (geoId !== null) navigator.geolocation.clearWatch(geoId); geoId = null; }
+function geoCheck(c) { if (c.accuracy > 200 || LPAUSE) return; let seen = 0; try { seen = +localStorage.getItem("gu_geo_t") || 0; localStorage.setItem("gu_geo_t", Date.now()); } catch (e) {} const late = Date.now() - seen > 15 * 60000;
+  (MYPL || []).forEach(p => { if (!p.circles.length) return; const d = hav(c.latitude, c.longitude, p.lat, p.lng), inn = p.last === "arrive";
+    const ev = !inn && d <= p.radius ? "arrive" : inn && d > p.radius + Math.max(50, c.accuracy) ? "leave" : null; if (!ev) return; p.last = ev;
+    if (!DEMO) sb.functions.invoke("push", { body: { action: "place", token: p.token, ev, late: late && ev === "leave" } }).then(() => { if (openCid && socTab === "circles") drawCircle(true); }).catch(() => {}); }); }
+/* circle page: who's where */
+function placeRows(b) { const L = (b.extra && b.extra.places) || [], ms = b.members || [], seen = {}; return L.filter(p => p.kind && !seen[p.uid] && (seen[p.uid] = 1)).map(p => ({ p, m: ms.find(m => m.id === p.uid) })).filter(x => x.m); }
+function placesCard(b) { const rows = placeRows(b), mineHere = (MYPL || []).filter(p => p.circles.includes(b.circle.id)).length;
+  return `<div class="card plc"><div class="plc-h"><b>Places</b><button type="button" class="btn sm" id="mapOpen">${PIN}Open map</button></div>${rows.length ? rows.map(({ p, m }) => `<div class="plc-r">${AV({ display_name: m.name, username: m.username, avatar_path: m.avatar }, "sm")}<span><b>${esc(m.me ? "You" : m.name)}</b> ${p.kind === "arrive" ? `${m.me ? "are" : "is"} at ${esc(p.name)}` : `left ${esc(p.name)}`}</span><small class="mute">${ago(p.at)}</small></div>`).join("") : `<p class="mute small">${mineHere ? "Nobody's checked in anywhere today." : "Add the gym, work or school. Your circle gets a ping when you get there or leave."}</p>`}</div>`; }
+/* full screen map */
+function loadLeaflet() { if (window.L) return Promise.resolve(); return new Promise((ok, no) => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "vendor/leaflet.css"; document.head.appendChild(l); const s = document.createElement("script"); s.src = "vendor/leaflet.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+async function openMap() { haptic(); if (isMinor(P && P.answers)) { toast("Places are for members 18 and up.", 1); return; }
+  let o = $("mapOv"); if (!o) { o = document.createElement("div"); o.id = "mapOv"; o.innerHTML = `<div id="mapBox"></div><button type="button" class="mbtn mback" id="mapX" aria-label="Close map"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="mbtn mloc" id="mapMe" aria-label="Go to my location"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button><div class="mcross" id="mCross" hidden>${PIN}</div><div class="mpan" id="mPan"></div>`; document.body.appendChild(o); }
+  document.body.classList.add("map-on"); MEDIT = null; $("mPan").innerHTML = `<div class="skel sm"></div>`;
+  try { await Promise.all([loadLeaflet(), loadPlaces()]); } catch (e) { toast("Couldn't load the map. Check your connection.", 1); closeMap(); return; }
+  if (!MAP) { MAP = window.L.map("mapBox", { zoomControl: false, attributionControl: true }).setView([33.82, -118.03], 11); MAP.attributionControl.setPrefix(false); window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(MAP); MLAY = window.L.layerGroup().addTo(MAP); MAP.on("move", () => { if (MEDIT && MCENT) MCENT.setLatLng(MAP.getCenter()); }); }
+  if (!MAP._ro) { MAP._ro = new ResizeObserver(() => { MAP.invalidateSize({ animate: false }); $("mCross").style.top = $("mapBox").clientHeight / 2 + "px"; }); MAP._ro.observe($("mapBox")); }
+  MAP.invalidateSize({ animate: false }); drawMap(true); }
+function closeMap() { document.body.classList.remove("map-on"); MEDIT = null; if (openCid && socTab === "circles") drawCircle(true); }
+function drawMe() { if (!MAP || !MLAY || !MEPOS) return; if (MAP._me) MAP._me.remove(); MAP._me = window.L.marker([MEPOS.latitude, MEPOS.longitude], { icon: window.L.divIcon({ className: "", html: `<i class="medot"></i>`, iconSize: [18, 18] }), interactive: false }).addTo(MAP); }
+function drawMap(fit) { if (!MAP) return; MLAY.clearLayers(); $("mCross").hidden = true; MCENT = null; const pts = [], b = CIRC, ms = (b && b.members) || [];
+  (MYPL || []).forEach(p => { pts.push([p.lat, p.lng]); window.L.circle([p.lat, p.lng], { radius: p.radius, color: "#c6f432", weight: 1.5, fillOpacity: 0.12 }).addTo(MLAY); window.L.marker([p.lat, p.lng], { icon: window.L.divIcon({ className: "", html: `<div class="mpin"><b>${esc(p.name)}</b></div>`, iconSize: [0, 0] }) }).on("click", () => editPlace(p)).addTo(MLAY); });
+  ((b && b.extra && b.extra.places) || []).filter(p => p.lat != null && p.uid !== U.id).forEach(p => { const m = ms.find(x => x.id === p.uid); if (!m) return; pts.push([p.lat, p.lng]); window.L.marker([p.lat, p.lng], { icon: window.L.divIcon({ className: "", html: `<div class="mpin o${p.kind === "arrive" ? " here" : ""}">${AV({ display_name: m.name, username: m.username, avatar_path: m.avatar }, "sm")}<b>${esc(p.name)}</b></div>`, iconSize: [0, 0] }) }).addTo(MLAY); });
+  drawMe(); if (fit) { if (pts.length) MAP.fitBounds(pts, { padding: [60, 60], maxZoom: 15 }); else locate(true); }
+  const L2 = MYPL || [], here = b ? placeRows(b) : [];
+  $("mPan").innerHTML = `${here.length ? `<div class="mhere">${here.map(({ p, m }) => `<span class="chip">${AV({ display_name: m.name, username: m.username, avatar_path: m.avatar }, "sm")}${esc(m.me ? "You" : m.name)} ${p.kind === "arrive" ? "at" : "left"} ${esc(p.name)} · ${ago(p.at)}</span>`).join("")}</div>` : ""}
+    <div class="mrowh"><b>My places</b><span class="mute small">Pause all ${tgl("locPause", LPAUSE)}</span></div>
+    ${L2.length ? `<div class="set-g">${L2.map(p => `<button type="button" class="set-row" data-pl="${esc(p.id)}"><span>${esc(p.name)}<small>${p.circles.length ? "Pings " + (CIRCS || []).filter(c => p.circles.includes(c.id)).map(c => esc(c.name)).join(", ") : "Not shared with anyone"} · ${FT(p.radius)}</small></span>${chev}</button>`).join("")}</div>` : `<p class="mute small">Add a place and pick which circles get a ping when you arrive or leave. Your live location is never shared or saved.</p>`}
+    <button type="button" class="btn acc" id="plAdd" style="margin-top:12px">+ Add a place</button>`; }
+function locate(quiet) { if (!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(p => { MEPOS = p.coords; drawMe(); if (MAP) MAP.setView([p.coords.latitude, p.coords.longitude], 16); geoWatch(true); }, er => { if (!quiet || er.code === 1) toast(er.code === 1 ? "Location is off for this app. You can still search or drag the map." : "Couldn't find you. Search or drag the map.", 1); }, { enableHighAccuracy: true, timeout: 12000 }); }
+function editPlace(p) { haptic(); MEDIT = p ? Object.assign({}, p) : { name: "", radius: 150, circles: openCid ? [openCid] : (CIRCS || []).slice(0, 1).map(c => c.id), show_pin: false }; const e = MEDIT;
+  if (p) MAP.setView([p.lat, p.lng], 16); else if (MEPOS) MAP.setView([MEPOS.latitude, MEPOS.longitude], 16); else locate(true);
+  MLAY.clearLayers(); $("mCross").hidden = false; MCENT = window.L.circle(MAP.getCenter(), { radius: e.radius, color: "#c6f432", weight: 2, fillOpacity: 0.15 }).addTo(MLAY);
+  $("mPan").innerHTML = `<div class="mrowh"><b>${p ? "Edit place" : "New place"}</b><button type="button" class="linkbtn" id="plBack">Cancel</button></div>
+    <div class="fsearch"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="plQ" type="search" enterkeyhint="search" placeholder="Search a place or address"></div><div id="plRes"></div><p class="mute small" style="margin:4px 0 10px">Or drag the map until the pin is on it.</p>
+    <label class="field"><span>Name</span><input id="plN" maxlength="30" value="${esc(e.name)}" placeholder="Gym"></label><div class="chips" style="justify-content:flex-start">${["Gym", "Work", "School", "Library", "Home"].map(n => `<button type="button" class="chip" data-pln="${n}">${n}</button>`).join("")}</div>
+    <p class="set-lbl">Radius <span id="plRv">${FT(e.radius)}</span></p><input type="range" id="plR" class="mrange" min="50" max="800" step="10" value="${e.radius}" aria-label="Radius">
+    <p class="set-lbl">Who gets pinged</p><div class="set-g">${(CIRCS || []).map(c => `<div class="set-row"><span>${esc(c.name)}</span>${tgl("plc_" + c.id, e.circles.includes(c.id))}</div>`).join("") || `<div class="set-row"><span>Make a circle first<small>Then come back and share this place with it</small></span></div>`}
+    <div class="set-row"><span>Show the pin on their map<small>Off: they only see the name. Leave it off for home.</small></span>${tgl("plPin", !!e.show_pin)}</div></div>
+    <button type="button" class="btn acc big" id="plSave" style="margin-top:14px"><span class="bl">Save place</span><span class="spin"></span></button>
+    ${p ? `<button type="button" class="btn ghost" id="plAuto" style="margin-top:8px">Alerts when the app is closed</button><button type="button" class="linkbtn danger" id="plDel" style="margin:14px auto 0;display:block">Delete place</button>` : ""}`; $("mPan").scrollTop = 0; }
+/* alerts with the app closed: an iPhone automation opens the place's private link */
+const plUrl = (p, e) => (window.GU_CONFIG || {}).url + "/functions/v1/push?place=" + p.token + "&e=" + e;
+function autoSheet(p) { const step = (n, t) => `<li>${t}</li>`;
+  openSheet(IOS || DEMO ? `<h3 style="margin-top:0">Alerts when the app is closed</h3><p class="mute small" style="margin-top:-6px">iPhone won't let web apps check your location in the background, but its own Shortcuts app can. Set it up once for ${esc(p.name)} and it runs by itself.</p>
+    <div class="set-g"><button type="button" class="set-row" data-plcopy="arrive" data-id="${esc(p.id)}"><span>1. Copy the arrive link<small>For when you get there</small></span><em class="cpy">Copy</em></button></div>
+    <ol class="steps-n">${["Open <b>Shortcuts</b>, tap <b>Automation</b>, then <b>+</b>", "Pick <b>Arrive</b>. Choose the location and drag the circle to size it", "Pick <b>Run Immediately</b>, then <b>Next</b>", "Tap <b>New Blank Automation</b>, search <b>Get Contents of URL</b> and add it", "Paste the link where it says URL, then <b>Done</b>"].map((t, i) => step(i, t)).join("")}</ol>
+    <a class="btn" href="shortcuts://" style="text-decoration:none">Open Shortcuts</a>
+    <div class="set-g" style="margin-top:14px"><button type="button" class="set-row" data-plcopy="leave" data-id="${esc(p.id)}"><span>2. Copy the leave link<small>Same steps, but pick Leave instead of Arrive</small></span><em class="cpy">Copy</em></button></div>
+    <p class="mute small">Keep these links to yourself. Anyone who has one can send your arrive or leave ping.</p>`
+    : `<h3 style="margin-top:0">Alerts when the app is closed</h3><p class="mute">On this phone, arrive and leave pings go out while Wakora Lab is open. Browsers can't check location in the background.</p>`, null, 1); }
+let plT = 0;
+async function plSearch() { const q = $("plQ").value.trim(); if (q.length < 3 || Date.now() - plT < 1100) return; plT = Date.now(); $("plRes").innerHTML = `<div class="skel sm"></div>`; $("plQ").blur();
+  try { const b = MAP.getBounds().pad(4), r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(q)}&viewbox=${[b.getWest(), b.getNorth(), b.getEast(), b.getSouth()].map(v => v.toFixed(3)).join(",")}`), L3 = await r.json(); if (!$("plRes")) return;
+    $("plRes").innerHTML = L3.length ? L3.map(x => { const a = String(x.display_name || "").split(", "); return `<button type="button" class="plr" data-ll="${+x.lat},${+x.lon}"><b>${esc(a[0])}</b><small>${esc(a.slice(1, 4).join(", "))}</small></button>`; }).join("") : `<p class="mute small">Nothing found. Try the street address.</p>`; }
+  catch (e) { if ($("plRes")) $("plRes").innerHTML = `<p class="mute small">Search isn't working right now. Drag the map instead.</p>`; } }
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "plQ") { e.preventDefault(); plSearch(); } });
+document.addEventListener("input", e => { if (e.target.id === "plR" && MEDIT) { MEDIT.radius = +e.target.value; $("plRv").textContent = FT(MEDIT.radius); fitR(); } });
+function fitR() { if (!MCENT || !MEDIT) return; MCENT.setLatLng(MAP.getCenter()); MCENT.setRadius(MEDIT.radius); const z = MAP.getBoundsZoom(MCENT.getBounds().pad(0.15)); MAP.setZoom(Math.min(17, z), { animate: false }); }
+document.addEventListener("change", async e => { if (e.target.id !== "locPause") return; LPAUSE = e.target.checked; haptic(); const { error } = await sb.from("loc_prefs").upsert({ user_id: U.id, paused: LPAUSE }); if (error) { toast("Couldn't save that.", 1); LPAUSE = !LPAUSE; e.target.checked = LPAUSE; } else toast(LPAUSE ? "Paused. Nobody sees your places." : "Places are back on"); });
+document.addEventListener("click", async e => { const T = e.target;
+  if (T.closest("#mapOpen")) openMap(); if (T.closest("#mapX")) { haptic(); if (MEDIT) { MEDIT = null; drawMap(true); } else closeMap(); }
+  if (T.closest("#mapMe")) { haptic(); locate(); } if (T.closest("#plBack")) { haptic(); MEDIT = null; drawMap(true); }
+  if (T.closest("#plAdd")) { if ((MYPL || []).length >= 10) { toast("10 places max.", 1); return; } editPlace(null); }
+  const r = T.closest("[data-pl]"); if (r) editPlace((MYPL || []).find(p => p.id === r.dataset.pl));
+  const n = T.closest("[data-pln]"); if (n) { haptic(); $("plN").value = n.dataset.pln; }
+  const l = T.closest("[data-ll]"); if (l) { haptic(); const [a, b] = l.dataset.ll.split(",").map(Number); MAP.setView([a, b], 16, { animate: false }); fitR(); if (!$("plN").value) $("plN").value = l.querySelector("b").textContent.slice(0, 30); $("plRes").innerHTML = ""; }
+  const sv = T.closest("#plSave"); if (sv && MEDIT) { const name = $("plN").value.trim(); if (!name) { toast("Name the place.", 1); return; } const c = MAP.getCenter().wrap(), isNew = !MEDIT.id, row = { name, lat: +c.lat.toFixed(6), lng: +c.lng.toFixed(6), radius: Math.round(MEDIT.radius), circles: (CIRCS || []).filter(x => { const t = $("plc_" + x.id); return t && t.checked; }).map(x => x.id), show_pin: $("plPin").checked };
+    busy(sv, true); const { error } = isNew ? await sb.from("places").insert(Object.assign({ user_id: U.id }, row)) : await sb.from("places").update(row).eq("id", MEDIT.id); busy(sv, false); if (error) { haptic("err"); toast(/18 and up|10 places/.test(error.message) ? error.message : "Couldn't save it. Try again.", 1); return; }
+    haptic("ok"); toast("Place saved"); MEDIT = null; await loadPlaces(); drawMap(true); geoWatch(true); const np = MYPL.filter(p => p.name === name).pop(); if (isNew && np && np.circles.length) autoSheet(np); }
+  if (T.closest("#plAuto") && MEDIT) { haptic(); autoSheet((MYPL || []).find(p => p.id === MEDIT.id)); }
+  const d = T.closest("#plDel"); if (d && MEDIT) { if (!d.dataset.sure) { d.dataset.sure = 1; d.textContent = "Tap again to delete"; haptic("err"); return; } await sb.from("places").delete().eq("id", MEDIT.id); MEDIT = null; toast("Place deleted"); await loadPlaces(); drawMap(true); }
+  const cp = T.closest("[data-plcopy]"); if (cp) { const p = (MYPL || []).find(x => x.id === cp.dataset.id); if (!p) return; try { await navigator.clipboard.writeText(plUrl(p, cp.dataset.plcopy)); haptic("ok"); cp.querySelector(".cpy").textContent = "Copied"; } catch (er) { toast("Couldn't copy. Try again.", 1); } } });
+
 /* Today: circle card */
 function drawCircleCard() { const el = $("circleCard"); if (!el) return; const c = (CIRCS || [])[0];
   if (!c) { el.innerHTML = `<div class="cc-row"><div><div class="kicker">Circle</div><b>Lock in with your people</b><div class="mute small">Make a circle, make a pact, keep each other honest.</div></div><span class="cc-go">Start</span></div>`; return; }
@@ -1422,7 +1580,7 @@ async function drawFeed() { const p = $("socPane"); if (!p) return;
 function renderFeed() { const f = $("feed"); if (!f) return;
   if (!FEED.length) { f.innerHTML = `<div class="card fe-empty big"><span>📸</span><b>No posts yet</b><small>Share your first progress pic, a meal or a gym clip. Add friends to see theirs.</small></div>`; return; }
   f.innerHTML = FEED.map((x, i) => { const u = SPmap[x.user_id] || {}, url = x.media_path && urlCache[x.media_path], mine = x.user_id === U.id;
-    return `<article class="post" style="--d:${Math.min(i, 6)}" data-post="${esc(x.id)}"><header>${AV(u)}<div><b>${esc(u.display_name || u.username || "Someone")}${FB(u)}</b><small>@${esc(u.username || "")} · ${ago(x.created_at)}${x.visibility === "public" ? " · 🌎" : ""}</small></div>${liveStreak(u) ? `<span class="pstreak"><i class="flame"></i>${liveStreak(u)}</span>` : ""}</header>
+    return `<article class="post" style="--d:${Math.min(i, 6)}" data-post="${esc(x.id)}"><header data-prof="${esc(x.user_id)}">${AV(u)}<div><b>${esc(u.display_name || u.username || "Someone")}${FB(u)}</b><small>@${esc(u.username || "")} · ${ago(x.created_at)}${x.visibility === "public" ? " · 🌎" : ""}</small></div>${liveStreak(u) ? `<span class="pstreak"><i class="flame"></i>${liveStreak(u)}</span>` : ""}</header>
       ${url ? (x.media_type === "video" ? `<div class="pm-wrap"><video src="${esc(url)}" playsinline muted loop preload="metadata" controls></video></div>` : `<div class="pm-wrap" data-dbl="${esc(x.id)}"><img src="${esc(url)}" alt="" loading="lazy"><i class="bigheart"></i></div>`) : ""}
       ${x.caption ? `<p class="cap2">${esc(x.caption)}</p>` : ""}
       <footer><button type="button" class="lk${x._mine ? " on" : ""}" data-like="${esc(x.id)}" aria-label="Like"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>${x._likes || ""}</span></button>
@@ -1483,8 +1641,8 @@ async function drawBoard() { const p = $("socPane"); if (!p) return; const minor
   rows.forEach(r => SPmap[r.id] = r); rows = rows.map(r => Object.assign({}, r, { _s: r.id === U.id ? streak() : liveStreak(r) })).sort((a, b) => b._s - a._s || (b.best_streak || 0) - (a.best_streak || 0));
   await signUrls(rows.map(r => r.avatar_path)); if (!$("board")) return;
   const top = rows.slice(0, 3), order = [top[1], top[0], top[2]], H = [72, 100, 56];
-  $("podium").innerHTML = top.length ? order.map((r, i) => r ? `<div class="pod p${[2, 1, 3][i]}${r.id === U.id ? " me" : ""}" style="--h:${H[i]}px;--d:${[1, 0, 2][i]}">${[2, 1, 3][i] === 1 ? '<span class="crown">👑</span>' : ""}${AV(r, "lg")}<b>${esc(r.display_name || r.username)}</b>${FB(r)}<span class="pflame"><i class="flame"></i>${r._s}</span><div class="step">${[2, 1, 3][i]}</div></div>` : `<div class="pod empty"></div>`).join("") : "";
-  $("board").innerHTML = rows.length > 3 || rows.length === 0 ? (rows.length === 0 ? `<div class="card fe-empty big"><span>🏆</span><b>Nobody here yet</b><small>Add friends to race them on streaks.</small></div>` : rows.slice(3).map((r, i) => `<div class="lbr${r.id === U.id ? " me" : ""}" style="--d:${i}"><span class="rk">${i + 4}</span>${AV(r)}<div><b>${esc(r.display_name || r.username)}${FB(r)}</b><small>@${esc(r.username)} · best ${r.best_streak || 0}</small></div><span class="pflame"><i class="flame"></i>${r._s}</span></div>`).join(""))
+  $("podium").innerHTML = top.length ? order.map((r, i) => r ? `<div class="pod p${[2, 1, 3][i]}${r.id === U.id ? " me" : ""}" data-prof="${esc(r.id)}" style="--h:${H[i]}px;--d:${[1, 0, 2][i]}">${[2, 1, 3][i] === 1 ? '<span class="crown">👑</span>' : ""}${AV(r, "lg")}<b>${esc(r.display_name || r.username)}</b>${FB(r)}<span class="pflame"><i class="flame"></i>${r._s}</span><div class="step">${[2, 1, 3][i]}</div></div>` : `<div class="pod empty"></div>`).join("") : "";
+  $("board").innerHTML = rows.length > 3 || rows.length === 0 ? (rows.length === 0 ? `<div class="card fe-empty big"><span>🏆</span><b>Nobody here yet</b><small>Add friends to race them on streaks.</small></div>` : rows.slice(3).map((r, i) => `<div class="lbr${r.id === U.id ? " me" : ""}" data-prof="${esc(r.id)}" style="--d:${i}"><span class="rk">${i + 4}</span>${AV(r)}<div><b>${esc(r.display_name || r.username)}${FB(r)}</b><small>@${esc(r.username)} · best ${r.best_streak || 0}</small></div><span class="pflame"><i class="flame"></i>${r._s}</span></div>`).join(""))
     : (lbScope === "friends" && rows.length < 3 ? `<p class="mute small" style="text-align:center;margin-top:12px">Add friends to fill the board.</p>` : ""); }
 document.addEventListener("click", e => { const b = e.target.closest("#lbSeg button"); if (b) { haptic(); lbScope = b.dataset.l; drawBoard(); } });
 /* friends */
@@ -1495,16 +1653,17 @@ async function drawFriends() { const p = $("socPane"); if (!p) return;
   if (!$("fList")) return; const inc = FR2.filter(f => f.status === "pending" && f.addressee === U.id), out = FR2.filter(f => f.status === "pending" && f.requester === U.id), acc = FR2.filter(f => f.status === "accepted");
   $("fReq").innerHTML = (inc.length ? `<h3 class="fh">Requests <em class="cnt">${inc.length}</em></h3>` + inc.map(f => frow(SPmap[f.requester], `<button class="btn acc sm" type="button" data-acc="${f.id}">Accept</button><button class="btn ghost sm" type="button" data-dec="${f.id}">✕</button>`)).join("") : "") + (out.length ? `<h3 class="fh">Sent</h3>` + out.map(f => frow(SPmap[f.addressee], `<button class="btn ghost sm" type="button" data-dec="${f.id}">Cancel</button>`)).join("") : "");
   $("fList").innerHTML = acc.length ? acc.map(f => { const o = SPmap[f.requester === U.id ? f.addressee : f.requester]; return frow(o, `<span class="pflame"><i class="flame"></i>${liveStreak(o)}</span><button class="btn text sm" type="button" data-unf="${f.id}">Remove</button>`); }).join("") : `<div class="card fe-empty"><span>🤝</span><b>No friends yet</b><small>Search their username above and send a request.</small></div>`; }
-const frow = (u, right) => `<div class="frow">${AV(u || {})}<div><b>${esc((u && (u.display_name || u.username)) || "Someone")}${FB(u)}</b><small>@${esc((u && u.username) || "")}${u && u.bio ? " · " + esc(u.bio) : ""}</small></div><div class="fr-r">${right}</div></div>`;
+const frow = (u, right) => `<div class="frow"${u && u.id ? ` data-prof="${esc(u.id)}"` : ""}>${AV(u || {})}<div><b>${esc((u && (u.display_name || u.username)) || "Someone")}${FB(u)}</b><small>@${esc((u && u.username) || "")}${u && u.bio ? " · " + esc(u.bio) : ""}</small></div><div class="fr-r">${right}</div></div>`;
+async function frRefresh() { const fr = await sb.from("friendships").select("*"); FR2 = (fr && fr.data) || FR2; if ($("sheet").querySelector(".prof")) closeSheet(); drawStrip(); if (socTab === "friends") drawFriends(); }
 let fqT = null;
 document.addEventListener("input", e => { if (e.target.id !== "fQ") return; clearTimeout(fqT); const q = e.target.value.trim().toLowerCase().replace(/[^a-z0-9_.]/g, "");
   fqT = setTimeout(async () => { if (q.length < 2) { $("fRes").innerHTML = ""; return; } const { data } = await sb.from("social_profiles").select("*").ilike("username", q + "%").limit(10); const rows = (data || []).filter(x => x.id !== U.id); rows.forEach(x => SPmap[x.id] = x); await signUrls(rows.map(r => r.avatar_path));
     if (!$("fRes")) return; $("fRes").innerHTML = rows.length ? rows.map(u => { const f = FR2.find(x => (x.requester === u.id || x.addressee === u.id)); return frow(u, f ? `<span class="mute small">${f.status === "accepted" ? "Friends" : "Pending"}</span>` : `<button class="btn acc sm" type="button" data-add="${u.id}">Add</button>`); }).join("") : `<p class="mute small">No one with that username.</p>`; }, 300); });
 document.addEventListener("click", async e => {
   const a = e.target.closest("[data-add]"); if (a) { busy(a, true); const { error } = await sb.from("friendships").insert({ requester: U.id, addressee: a.dataset.add }); if (error) { toast(/duplicate|unique/i.test(error.message) ? "Already requested" : error.message, 1); busy(a, false); return; } pushNote({ type: "friend_req", to: a.dataset.add }); haptic("ok"); a.outerHTML = `<span class="mute small">Requested ✓</span>`; FR2.push({ requester: U.id, addressee: a.dataset.add, status: "pending" }); }
-  const ac = e.target.closest("[data-acc]"); if (ac) { busy(ac, true); const { data: fa } = await sb.from("friendships").update({ status: "accepted" }).eq("id", +ac.dataset.acc || ac.dataset.acc).select("requester").maybeSingle(); if (fa) pushNote({ type: "friend_ok", to: fa.requester }); haptic("ok"); confetti(); drawFriends(); }
+  const ac = e.target.closest("[data-acc]"); if (ac) { busy(ac, true); const { data: fa } = await sb.from("friendships").update({ status: "accepted" }).eq("id", +ac.dataset.acc || ac.dataset.acc).select("requester").maybeSingle(); if (fa) pushNote({ type: "friend_ok", to: fa.requester }); haptic("ok"); confetti(); await frRefresh(); }
   const dc = e.target.closest("[data-dec]"); if (dc) { await sb.from("friendships").delete().eq("id", +dc.dataset.dec || dc.dataset.dec); haptic(); drawFriends(); }
-  const uf = e.target.closest("[data-unf]"); if (uf) { if (!uf.dataset.sure) { uf.dataset.sure = 1; uf.textContent = "Sure?"; haptic("err"); return; } await sb.from("friendships").delete().eq("id", +uf.dataset.unf || uf.dataset.unf); drawFriends(); }
+  const uf = e.target.closest("[data-unf]"); if (uf) { if (!uf.dataset.sure) { uf.dataset.sure = 1; uf.textContent = "Sure?"; haptic("err"); return; } await sb.from("friendships").delete().eq("id", +uf.dataset.unf || uf.dataset.unf); if (uf.closest("#sheet")) closeSheet(); await frRefresh(); }
 });
 
 /* ---------- starter plan (used if the AI is unreachable) ---------- */
@@ -1586,7 +1745,7 @@ Object.values(FALLBACK.meals).forEach(arr => arr.forEach(x => { if (!x.ingredien
 /* ---------- demo mode (?demo) for testing without a server ---------- */
 function makeDemo() {
   const db = store.get("gu_demo_db", { profiles: [], days: [], weights: [], products: [], chat: [], checkins: [], ventures: [] }); db.ventures = db.ventures || [];
-  ["social_profiles", "friendships", "posts", "post_likes", "post_comments", "reports", "pact_signs", "circle_members", "circles"].forEach(t => db[t] = db[t] || []);
+  ["social_profiles", "friendships", "posts", "post_likes", "post_comments", "reports", "pact_signs", "circle_members", "circles", "places", "place_events", "loc_prefs"].forEach(t => db[t] = db[t] || []);
   if (!db.social_profiles.some(r => r.id === "u1")) { const d0 = dkey(nowDay()); db.social_profiles.push({ id: "u1", username: "maya.fit", display_name: "Maya", streak: 23, best_streak: 31, streak_on: d0, public: true }, { id: "u2", username: "dre_lifts", display_name: "Dre", streak: 14, best_streak: 20, streak_on: d0, public: true }, { id: "u3", username: "kai.glow", display_name: "Kai", streak: 6, best_streak: 9, streak_on: d0, public: true }, { id: "u4", username: "lena", display_name: "Lena", streak: 41, best_streak: 41, streak_on: d0, public: true });
     db.friendships.push({ id: 1, requester: "u1", addressee: "demo-user", status: "accepted" }, { id: 2, requester: "u2", addressee: "demo-user", status: "accepted" }, { id: 3, requester: "u3", addressee: "demo-user", status: "pending" });
     db.posts.push({ id: "p1", user_id: "u1", caption: "Week 6. Skin finally calming down and I'm sleeping 8 hours.", media_path: null, media_type: null, visibility: "friends", created_at: new Date(Date.now() - 3600e3 * 3).toISOString() }, { id: "p2", user_id: "u2", caption: "Hit a new bench PR. Streak alive 🔥", media_path: null, visibility: "public", created_at: new Date(Date.now() - 3600e3 * 20).toISOString() });
@@ -1600,7 +1759,7 @@ function makeDemo() {
       upsert(p) { op = "upsert"; payload = p; return api; }, insert(p) { op = "insert"; payload = p; return api; }, update(p) { op = "update"; payload = p; return api; }, delete() { op = "delete"; return api; },
       then(res) { let out;
         if (op === "upsert" || op === "insert") { (Array.isArray(payload) ? payload : [payload]).forEach(p => { const keyF = t === "profiles" ? r => r.id === p.id : t === "days" || t === "weights" ? r => r.day === p.day : () => false; const i = db[t].findIndex(keyF);
-          const row = Object.assign({ id: p.id || Math.random().toString(36).slice(2), created_at: new Date().toISOString() }, t === "friendships" ? { status: "pending" } : {}, p); if (t === "social_profiles" && db[t].some(r => r.username === row.username && r.id !== row.id)) { out = { data: null, error: { message: "duplicate key" } }; return; } if (i >= 0) db[t][i] = Object.assign(db[t][i], row); else db[t].push(row); (out = out || { rows: [] }).rows = (out.rows || []).concat([i >= 0 ? db[t][i] : row]); }); save(); out = out && out.error ? out : { data: single ? ((out && out.rows) || [])[0] || null : (out && out.rows) || null, error: null }; }
+          const row = Object.assign({ id: p.id || Math.random().toString(36).slice(2), created_at: new Date().toISOString() }, t === "friendships" ? { status: "pending" } : t === "places" ? { token: "demo" } : {}, p); if (t === "social_profiles" && db[t].some(r => r.username === row.username && r.id !== row.id)) { out = { data: null, error: { message: "duplicate key" } }; return; } if (i >= 0) db[t][i] = Object.assign(db[t][i], row); else db[t].push(row); (out = out || { rows: [] }).rows = (out.rows || []).concat([i >= 0 ? db[t][i] : row]); }); save(); out = out && out.error ? out : { data: single ? ((out && out.rows) || [])[0] || null : (out && out.rows) || null, error: null }; }
         else if (op === "update") { db[t].filter(r => f.every(g => g(r))).forEach(r => Object.assign(r, payload)); save(); out = { data: null, error: null }; }
         else if (op === "delete") { db[t] = db[t].filter(r => !f.every(g => g(r))); save(); out = { data: null, error: null }; }
         else { let r = rows().filter(x => f.every(g => g(x))); if (ord) r = r.slice().sort((a, b) => (a[ord[0]] > b[ord[0]] ? 1 : -1) * ord[1]); if (lim) r = r.slice(0, lim); out = { data: single ? (r[0] || null) : r, error: null }; }
@@ -1616,11 +1775,13 @@ function makeDemo() {
         { id: "u1", role: "member", name: "Maya", username: "maya.fit", no: 12, total: 6, done: 6, streak: 23, gym: true, water: 9, journal: "Woke at 5. Meal prepped for the week. Feeling locked in.", share: {} },
         { id: "u2", role: "member", name: "Dre", username: "dre_lifts", no: 19, total: 5, done: 2, streak: 14, gym: false, share: {} }] }; cs.push(c); save(); return { data: { id: c.id, code: c.code }, error: null }; }
     if (name === "join_circle") return { data: { ok: false, error: "That circle code doesn't exist." }, error: null };
-    if (name === "start_pact") { const c = cs.find(x => x.id === args.cid); c.pact = { id: "p" + Date.now(), title: args.t, rules: args.r, starts: dd(-4), ends: dd(args.days - 5), signed: [user.id] }; save(); return { data: { id: c.pact.id }, error: null }; }
+    if (name === "start_pact") { const c = cs.find(x => x.id === args.cid); c.pact = { id: "p" + Date.now(), title: args.t, rules: args.r, starts: dd(-4), ends: dd(args.days - 5), signed: [] }; save(); return { data: { id: c.pact.id }, error: null }; }
+    if (name === "edit_pact" || name === "sign_pact") { const c = cs.find(x => x.pact && x.pact.id === args.pid); if (name === "edit_pact") { const s0 = kd(c.pact.starts); s0.setDate(s0.getDate() + args.days - 1); Object.assign(c.pact, { title: args.t, rules: args.r, ends: dkey(s0), signed: [], sig: null, re: true }); } else { c.pact.signed = [user.id]; c.pact.sig = args.s; } save(); return { data: { ok: true }, error: null }; }
+    if (name === "circle_extra") { const c = cs.find(x => x.id === args.cid), now = Date.now(), iso = m => new Date(now - m * 6e4).toISOString(); return { data: { signs: c && c.pact ? [...(c.pact.sig ? [{ id: user.id, sig: c.pact.sig, at: iso(0) }] : []), ...(c.pact.re ? [] : [{ id: "u1", sig: "M20 70L32 30L44 72L58 32L70 74M86 60L98 52L104 66L112 54L124 62L140 50L156 64L176 48L200 62L240 46", at: iso(300) }])] : [], places: [{ id: "x1", uid: "u1", name: "Gym", kind: "arrive", at: iso(24), lat: 33.8247, lng: -118.0391, r: 150 }, { id: "x2", uid: "u2", name: "Work", kind: "leave", at: iso(95), lat: null, lng: null }] }, error: null }; }
     if (name === "circle_board") { const c = cs.find(x => x.id === args.cid); if (!c) return { data: null, error: { message: "nope" } };
       const signs = (db.pact_signs || []).filter(x => c.pact && x.pact_id === c.pact.id).map(x => x.user_id);
       const members = c.members.map(m => Object.assign({}, m, { checklist: m.me || m.id === "u1" ? [{ t: "Wake by 6:30", ok: true }, { t: "Gym", ok: !!m.gym }, { t: "Skincare AM", ok: true }, { t: "No phone in bed", ok: false }] : null, journal: m.me ? null : m.journal || null, week: [3, 4, 5, 2, 5, 4, m.done], kept: c.pact ? (m.done >= 4 ? 4 : 2) : 0 }));
-      return { data: { circle: { id: c.id, name: c.name, code: c.code, owner: user.id, mine: true }, pact: c.pact ? Object.assign({}, c.pact, { signed: [...new Set([...(c.pact.signed || []), ...signs, "u1"])] }) : null, members }, error: null }; }
+      return { data: { circle: { id: c.id, name: c.name, code: c.code, owner: user.id, mine: true }, pact: c.pact ? Object.assign({}, c.pact, { signed: [...new Set([...(c.pact.signed || []), ...signs, ...(c.pact.re ? [] : ["u1"])])] }) : null, members }, error: null }; }
     return { data: null, error: { message: "unknown rpc" } }; };
   return { rpc, from: q, auth: { getSession: async () => ({ data: { session: store.get("gu_demo_in", 0) ? { user } : null } }), signInWithPassword: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user }, error: null }; }, signUp: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user, session: { user } }, error: null }; }, signOut: async () => { store.set("gu_demo_in", 0); }, updateUser: async () => ({ error: null }), resetPasswordForEmail: async () => ({ error: null }), onAuthStateChange() {} }, storage: { from: () => ({ upload: async () => ({ error: null }), remove: async () => ({ error: null }), createSignedUrls: async paths => ({ data: paths.map(p => ({ path: p, signedUrl: null })) }) }) }, _db: db, _save: save };
 }
