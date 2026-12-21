@@ -1,0 +1,204 @@
+// Wakora Lab push notifications (Supabase Edge Function "push", JWT verify OFF: it checks the user itself).
+// Actions:
+//   vapid  -> { key } public key for subscribing (makes the key pair on first use; private key never leaves the DB)
+//   notify -> { type, ... } a signed-in user tells us something happened; we verify it in the DB, then notify the right people
+//   cron   -> evening nudges (called every 30 min by pg_cron; only acts inside each person's window, once a day)
+//   test   -> sends a test notification to the caller's own devices
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+const APP = "https://jonathannamedia-ctrl.github.io/glowup/";
+const SUBJECT = APP;
+
+// ---------- bytes ----------
+const enc = new TextEncoder();
+const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s: string) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
+const cat = (...a: Uint8Array[]) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+async function hmac(key: Uint8Array, data: Uint8Array) { const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); return new Uint8Array(await crypto.subtle.sign("HMAC", k, data)); }
+
+// ---------- RFC 8291 (aes128gcm) payload encryption ----------
+export async function encryptPayload(p256dh: string, authSecret: string, plaintext: Uint8Array) {
+  const uaPub = unb64u(p256dh), auth = unb64u(authSecret);
+  const as = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey("raw", as.publicKey));
+  const uaKey = await crypto.subtle.importKey("raw", uaPub, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const ecdh = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: uaKey }, as.privateKey, 256));
+  const prkKey = await hmac(auth, ecdh);
+  const ikm = await hmac(prkKey, cat(enc.encode("WebPush: info\0"), uaPub, asPub, new Uint8Array([1])));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const prk = await hmac(salt, ikm);
+  const cek = (await hmac(prk, cat(enc.encode("Content-Encoding: aes128gcm\0"), new Uint8Array([1])))).slice(0, 16);
+  const nonce = (await hmac(prk, cat(enc.encode("Content-Encoding: nonce\0"), new Uint8Array([1])))).slice(0, 12);
+  const key = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, key, cat(plaintext, new Uint8Array([2]))));
+  const head = new Uint8Array(21); head.set(salt, 0); new DataView(head.buffer).setUint32(16, 4096); head[20] = 65;
+  return cat(head, asPub, ct);
+}
+
+// ---------- VAPID ----------
+type Keys = { pub: string; priv: JsonWebKey };
+export async function makeKeys(): Promise<Keys> {
+  const k = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  return { pub: b64u(new Uint8Array(await crypto.subtle.exportKey("raw", k.publicKey))), priv: await crypto.subtle.exportKey("jwk", k.privateKey) };
+}
+export async function vapidHeader(endpoint: string, keys: Keys) {
+  const aud = new URL(endpoint).origin;
+  const h = b64u(enc.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+  const p = b64u(enc.encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: SUBJECT })));
+  const k = await crypto.subtle.importKey("jwk", keys.priv, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k, enc.encode(h + "." + p)));
+  return `vapid t=${h}.${p}.${b64u(sig)}, k=${keys.pub}`;
+}
+
+// ---------- server ----------
+// deno-lint-ignore no-explicit-any
+type DB = any;
+let KEYS: Keys | null = null;
+async function getKeys(admin: DB): Promise<Keys> {
+  if (KEYS) return KEYS;
+  let { data } = await admin.from("push_config").select("pub,priv").eq("id", 1).maybeSingle();
+  if (!data) { const k = await makeKeys(); await admin.from("push_config").upsert({ id: 1, pub: k.pub, priv: k.priv }, { onConflict: "id", ignoreDuplicates: true });
+    ({ data } = await admin.from("push_config").select("pub,priv").eq("id", 1).maybeSingle()); }
+  KEYS = { pub: data.pub, priv: data.priv }; return KEYS;
+}
+// once per event key: returns false if it already happened
+async function once(admin: DB, key: string) { const { error } = await admin.from("push_log").insert({ key }); return !error; }
+
+type Note = { title: string; body: string; url?: string; tag?: string };
+async function sendTo(admin: DB, users: string[], pref: string, note: Note) {
+  users = [...new Set(users)].filter(Boolean); if (!users.length) return 0;
+  const [{ data: subs }, { data: prefs }] = await Promise.all([
+    admin.from("push_subs").select("endpoint,p256dh,auth,user_id").in("user_id", users),
+    admin.from("push_prefs").select("user_id,prefs").in("user_id", users)]);
+  const off = new Set((prefs ?? []).filter((r: { prefs: Record<string, boolean> }) => r.prefs && r.prefs[pref] === false).map((r: { user_id: string }) => r.user_id));
+  const keys = await getKeys(admin);
+  const body = enc.encode(JSON.stringify({ ...note, url: note.url ?? APP }));
+  let sent = 0;
+  await Promise.all((subs ?? []).filter((s: { user_id: string }) => !off.has(s.user_id)).map(async (s: { endpoint: string; p256dh: string; auth: string }) => {
+    try {
+      const r = await fetch(s.endpoint, { method: "POST", headers: { Authorization: await vapidHeader(s.endpoint, keys), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "normal", ...(note.tag ? { Topic: note.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) } : {}) }, body: await encryptPayload(s.p256dh, s.auth, body) });
+      if (r.status === 404 || r.status === 410) await admin.from("push_subs").delete().eq("endpoint", s.endpoint);
+      else if (r.ok) sent++; else console.error("push", r.status, (await r.text()).slice(0, 200));
+    } catch (e) { console.error("push err", String(e)); }
+  }));
+  return sent;
+}
+async function nameOf(admin: DB, uid: string) {
+  const [{ data: sp }, { data: pr }] = await Promise.all([admin.from("social_profiles").select("display_name,username").eq("id", uid).maybeSingle(), admin.from("profiles").select("name").eq("id", uid).maybeSingle()]);
+  return (sp?.display_name || sp?.username || pr?.name || "Someone").slice(0, 30);
+}
+async function circleMates(admin: DB, cid: string, except: string) { const { data } = await admin.from("circle_members").select("user_id").eq("circle_id", cid); return (data ?? []).map((r: { user_id: string }) => r.user_id).filter((u: string) => u !== except); }
+const short = (s: string, n: number) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const recent = (t: string, min: number) => Date.now() - new Date(t).getTime() < min * 60000;
+const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Math.abs(Date.now() - new Date(d + "T12:00:00Z").getTime()) < 40 * 3600000;
+
+async function notify(admin: DB, me: string, b: Record<string, string>) {
+  const t = b.type, who = () => nameOf(admin, me);
+  if (t === "post") {
+    const { data: p } = await admin.from("posts").select("id,user_id,caption,created_at").eq("id", b.id).maybeSingle();
+    if (!p || p.user_id !== me || !recent(p.created_at, 15) || !await once(admin, "post:" + p.id)) return 0;
+    const { data: f } = await admin.from("friendships").select("requester,addressee").eq("status", "accepted").or(`requester.eq.${me},addressee.eq.${me}`);
+    const to = (f ?? []).map((r: { requester: string; addressee: string }) => r.requester === me ? r.addressee : r.requester);
+    return sendTo(admin, to, "posts", { title: `${await who()} posted`, body: p.caption ? short(p.caption, 90) : "New post. Go see it.", tag: "post-" + p.id, url: APP + "#social" });
+  }
+  if (t === "like") {
+    const { data: l } = await admin.from("post_likes").select("post_id").eq("post_id", b.post).eq("user_id", me).maybeSingle();
+    const { data: p } = l ? await admin.from("posts").select("user_id").eq("id", b.post).maybeSingle() : { data: null };
+    if (!p || p.user_id === me || !await once(admin, `like:${b.post}:${me}`)) return 0;
+    return sendTo(admin, [p.user_id], "social", { title: `${await who()} liked your post`, body: "Keep stacking.", tag: "like-" + b.post, url: APP + "#social" });
+  }
+  if (t === "comment") {
+    const { data: c } = await admin.from("post_comments").select("id,post_id,user_id,body,created_at").eq("id", b.id).maybeSingle();
+    const { data: p } = c ? await admin.from("posts").select("user_id").eq("id", c.post_id).maybeSingle() : { data: null };
+    if (!c || c.user_id !== me || !p || p.user_id === me || !recent(c.created_at, 15) || !await once(admin, "cmt:" + c.id)) return 0;
+    return sendTo(admin, [p.user_id], "social", { title: `${await who()} commented`, body: short(c.body, 90), tag: "cmt-" + c.post_id, url: APP + "#social" });
+  }
+  if (t === "friend_req" || t === "friend_ok") {
+    const q = admin.from("friendships").select("id").eq("status", t === "friend_req" ? "pending" : "accepted");
+    const { data } = t === "friend_req" ? await q.eq("requester", me).eq("addressee", b.to).maybeSingle() : await q.eq("addressee", me).eq("requester", b.to).maybeSingle();
+    if (!data || !await once(admin, `${t}:${me}:${b.to}`)) return 0;
+    return sendTo(admin, [b.to], "friends", t === "friend_req" ? { title: `${await who()} wants to be friends`, body: "Tap to accept.", url: APP + "#social" } : { title: `${await who()} accepted your request`, body: "You can see each other's posts now.", url: APP + "#social" });
+  }
+  if (t === "circle_join") {
+    const { data: m } = await admin.from("circle_members").select("circle_id").eq("circle_id", b.cid).eq("user_id", me).maybeSingle();
+    const { data: c } = m ? await admin.from("circles").select("name").eq("id", b.cid).maybeSingle() : { data: null };
+    if (!c || !await once(admin, `cj:${b.cid}:${me}`)) return 0;
+    return sendTo(admin, await circleMates(admin, b.cid, me), "circle", { title: c.name, body: `${await who()} joined the circle.`, tag: "circle-" + b.cid, url: APP + "#circle=" + b.cid });
+  }
+  if (t === "pact_start") {
+    const { data: p } = await admin.from("pacts").select("id,title,ends,created_by,circle_id").eq("circle_id", b.cid).eq("ended", false).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (!p || p.created_by !== me || !await once(admin, "pact:" + p.id)) return 0;
+    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: "New pact: " + short(p.title, 40), body: `${await who()} started it. Hold to sign it in the app.`, tag: "pact-" + p.id, url: APP + "#circle=" + p.circle_id });
+  }
+  if (t === "pact_sign") {
+    const { data: s } = await admin.from("pact_signs").select("pact_id").eq("pact_id", b.pact).eq("user_id", me).maybeSingle();
+    const { data: p } = s ? await admin.from("pacts").select("title,circle_id").eq("id", b.pact).maybeSingle() : { data: null };
+    if (!p || !await once(admin, `sign:${b.pact}:${me}`)) return 0;
+    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: short(p.title, 40), body: `${await who()} signed the pact.`, tag: "pact-" + b.pact, url: APP + "#circle=" + p.circle_id });
+  }
+  if (t === "locked") {
+    if (!isDay(b.d)) return 0;
+    const { data: pr } = await admin.from("profiles").select("plan").eq("id", me).maybeSingle();
+    const total = ((pr?.plan?.habits) ?? []).length; if (!total) return 0;
+    const { data: done } = await admin.rpc("day_done", { uid: me, d: b.d });
+    if ((done ?? 0) < Math.max(1, Math.ceil(total * 0.8)) || !await once(admin, `locked:${me}:${b.d}`)) return 0;
+    const { data: ms } = await admin.from("circle_members").select("circle_id,share").eq("user_id", me);
+    const cids = (ms ?? []).filter((m: { share: Record<string, boolean> }) => m.share?.checklist !== false || m.share?.streak !== false).map((m: { circle_id: string }) => m.circle_id);
+    let to: string[] = []; for (const c of cids) to = to.concat(await circleMates(admin, c, me));
+    return sendTo(admin, to, "circle", { title: `${await who()} locked in today`, body: "Your move.", tag: "locked-" + me, url: APP });
+  }
+  if (t === "joined") {
+    const { data: m } = await admin.from("members").select("invited_by,member_no").eq("id", me).maybeSingle();
+    if (!m?.invited_by || !await once(admin, "joined:" + me)) return 0;
+    return sendTo(admin, [m.invited_by], "friends", { title: `${await who()} joined with your invite`, body: `Member No. ${String(m.member_no).padStart(3, "0")}. Pull them into a circle.`, url: APP + "#social" });
+  }
+  return 0;
+}
+
+// evening nudge: 2 hours to 1.5 hours before each person's lights-out, in their own time zone
+function localParts(tz: string) { try { const f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()); const g = (k: string) => f.find((x) => x.type === k)!.value; return { d: `${g("year")}-${g("month")}-${g("day")}`, min: +g("hour") * 60 + +g("minute") }; } catch { return null; } }
+function bedMin(s: string) { const m = String(s ?? "").match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i); if (!m) return 22 * 60 + 30; let h = +m[1] % 12; if (!m[3]) h = +m[1]; else if (/pm/i.test(m[3])) h += 12; return h * 60 + +m[2]; }
+async function cron(admin: DB) {
+  const { data: subs } = await admin.from("push_subs").select("user_id,tz");
+  const seen = new Set<string>(); let sent = 0;
+  for (const s of subs ?? []) {
+    if (seen.has(s.user_id)) continue; seen.add(s.user_id);
+    const lp = localParts(s.tz || "America/Los_Angeles"); if (!lp) continue;
+    const { data: pr } = await admin.from("profiles").select("plan,answers").eq("id", s.user_id).maybeSingle();
+    const total = ((pr?.plan?.habits) ?? []).length; if (!total) continue;
+    let bed = bedMin(pr?.plan?.targets?.bed || pr?.answers?.bedtime || pr?.answers?.bed);
+    let diff = bed - lp.min; if (diff < -600) diff += 1440;
+    if (diff > 120 || diff <= 90) continue;
+    const { data: done } = await admin.rpc("day_done", { uid: s.user_id, d: lp.d });
+    if ((done ?? 0) >= Math.max(1, Math.ceil(total * 0.8))) continue;
+    if (!await once(admin, `nudge:${s.user_id}:${lp.d}`)) continue;
+    const { data: sp } = await admin.from("social_profiles").select("streak,streak_on").eq("id", s.user_id).maybeSingle();
+    const y = new Date(lp.d + "T12:00:00Z"); y.setUTCDate(y.getUTCDate() - 1);
+    const st = sp && sp.streak_on && sp.streak_on >= y.toISOString().slice(0, 10) ? sp.streak : 0;
+    const note = st > 0 ? { title: `Your ${st}-day streak is on the line`, body: `${done ?? 0} of ${total} done. Two hours till lights out. Finish it.` }
+      : (done ?? 0) === 0 ? { title: "Nothing checked off yet", body: "Two hours till lights out. Knock out one thing right now." }
+      : { title: `${done} of ${total} done`, body: "Close it out before lights out." };
+    sent += await sendTo(admin, [s.user_id], "nudge", { ...note, tag: "nudge" });
+  }
+  return sent;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  try {
+    let secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    if (!secret) { try { secret = String(Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"))[0] ?? ""); } catch { secret = ""; } }
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, secret, { auth: { persistSession: false } });
+    const body = await req.json().catch(() => ({}));
+    if (body.action === "vapid") return json({ key: (await getKeys(admin)).pub });
+    if (body.action === "cron") return json({ sent: await cron(admin) });
+    const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    const { data: { user } } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null } };
+    if (!user) return json({ error: "Please sign in again." }, 401);
+    if (body.action === "test") return json({ sent: await sendTo(admin, [user.id], "test", { title: "Wakora Lab", body: "Notifications are on. Lock in.", tag: "test" }) });
+    if (body.action === "notify") return json({ sent: await notify(admin, user.id, body) });
+    return json({ error: "Unknown action" }, 400);
+  } catch (e) { console.error(e); return json({ error: "Something went wrong." }, 500); }
+});

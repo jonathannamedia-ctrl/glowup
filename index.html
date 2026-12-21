@@ -15,7 +15,7 @@
 <title>Wakora Lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<script>window.BUILD="1797880318";</script>
+<script>window.BUILD="1797881033";</script>
 <style>
 :root{color-scheme:dark;--bg:#0c0d0c;--card:#141614;--card2:#1b1e1a;--line:#262a24;--ink:#f1f3ec;--mute:#8d8c88;--acc:#c6f432;--acc2:#ddff7a;--hot:#ff6a4d;--ok:#8fd6ae;--warn:#ffc45a;--ease:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -938,6 +938,14 @@ html,body{overflow-x:hidden;overflow-x:clip;max-width:100%}
 .soc-head .soc-inv{margin:0;padding:9px 13px}
 .circ-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.circ-acts .btn{white-space:nowrap;min-width:0}
 .soc-head .soc-me{padding:5px 0 5px 5px}
+
+.pushc{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px 14px;align-items:start;border-color:rgba(198,244,50,.3)}
+.pushc .pc-ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:rgba(198,244,50,.12);animation:bellRing 3.2s ease-in-out infinite}
+.pushc .pc-ic svg{width:22px;height:22px;fill:none;stroke:#c6f432;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pushc .pc-tx b{display:block;font-size:16px;margin-bottom:3px}.pushc .pc-tx span{color:var(--mute);font-size:14px;line-height:1.4}
+.pushc .pc-btns{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pushc .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+@keyframes bellRing{0%,82%,100%{transform:rotate(0)}85%{transform:rotate(12deg)}88%{transform:rotate(-10deg)}91%{transform:rotate(7deg)}94%{transform:rotate(-4deg)}}
 </style>
 <main class="screen" id="appScreen" hidden>
   <div class="amb" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -965,6 +973,7 @@ html,body{overflow-x:hidden;overflow-x:clip;max-width:100%}
       <span class="chip">Next: <b id="nextW">Workout A</b></span>
     </div>
     <div class="card now" id="nowCard"><span class="dot"></span><div><div class="kicker" id="nowTime">Now</div><b id="nowWhat">…</b><div class="mute small" id="nowNext"></div></div></div>
+    <div class="card pushc" id="pushCard" hidden><div class="pc-ic"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div><div class="pc-tx"><b>Know when your circle moves</b><span>Get a ping when friends lock in, post or sign a pact. Even with the app closed.</span></div><div class="pc-btns"><button type="button" class="btn acc sm" id="pcOn"><span class="bl">Turn on</span><span class="spin"></span></button><button type="button" class="btn sm ghost" id="pcNo">Not now</button></div></div>
     <button class="card circc" id="circleCard" type="button"></button>
     <div class="card foodc" id="foodCard">
       <div class="fc-top"><div class="kicker">Food</div><button class="linkbtn" type="button" id="fcOpen">See log ›</button></div>
@@ -1071,7 +1080,7 @@ html,body{overflow-x:hidden;overflow-x:clip;max-width:100%}
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1797880318"></script>
-<script src="app.js?v=1797880318"></script>
+<script src="config.js?v=1797881033"></script>
+<script src="app.js?v=1797881033"></script>
 </body>
 </html>

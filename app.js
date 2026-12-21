@@ -148,7 +148,7 @@ async function boot() {
 }
 function enter(how) { if (!P || !P.plan) { startOnboarding(P && P.answers, how || 1); return; }
   if (P.answers && /^A starter plan built on the basics/.test(P.plan.summary || "")) { const hs = P.plan.habits; P.plan = starterPlan(P.answers, P.plan); if (Array.isArray(hs) && hs.length) P.plan.habits = hs; saveProfile(); }
-  show("appScreen", how); drawAll(); setTimeout(() => { loadCircles(); pendingCircle(); if (!MEM) loadMembership(); }, 900); }
+  show("appScreen", how); drawAll(); setTimeout(() => { loadCircles(); pendingCircle(); if (!MEM) loadMembership(); pushBoot(); }, 900); }
 
 /* ---------- welcome ---------- */
 let carT = null, carI = 0, carHeld = false;
@@ -296,7 +296,7 @@ $("loginForm").addEventListener("submit", async e => { e.preventDefault(); docum
   let { data, error } = SIGNUP ? await sb.auth.signUp({ email, password, options: { data: { invite: code } } }) : await sb.auth.signInWithPassword({ email, password });
   busy(b, false);
   if (error && SIGNUP && /database error|invite/i.test(error.message)) return authErr("That invite code doesn't work. Ask whoever invited you for their link.", "flInvite");
-  if (!error && SIGNUP) { try { localStorage.removeItem("gu_join"); } catch (er) {} }
+  if (!error && SIGNUP) { try { localStorage.removeItem("gu_join"); localStorage.setItem("gu_newmem", "1"); } catch (er) {} }
   if (error) return authErr(/invalid login/i.test(error.message) ? "Wrong email or password." : /already registered|already exists/i.test(error.message) ? "That email already has an account. Sign in instead." : /rate|seconds/i.test(error.message) ? "Too many tries. Wait a minute and try again." : error.message, /password/i.test(error.message) ? "flPass" : "flEmail");
   if (SIGNUP && !data.session) { toast("Check your email to confirm your account, then sign in."); setMode(false); return; }
   haptic("ok");
@@ -485,6 +485,7 @@ function drawList() {
   if (!hs.length) h = `<div class="card empty-list"><div class="el-ic"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg></div><b>Your checklist is empty</b><p class="mute small">Answer a few questions and the AI builds a checklist made for your goals, schedule and skin. Or add your own.</p><button class="btn acc" type="button" id="elBuild">Build my checklist</button><button class="btn text" type="button" id="elOwn">Add my own</button></div>`;
   $("list").innerHTML = h;
 }
+let lastDone = null, lockT = null;
 function drawRing(anim) {
   const done = doneOf(sel), n = N(), p = n ? done / n : 0, fg = $("ringfg");
   if (anim) { fg.style.transition = "none"; fg.style.strokeDashoffset = 540.4; fg.getBoundingClientRect(); fg.style.transition = ""; }
@@ -493,6 +494,7 @@ function drawRing(anim) {
   (function tick(t) { const k = RM ? 1 : Math.min(1, (t - t0) / 700); $("pct").textContent = Math.round(from + (target - from) * (1 - (1 - k) ** 3)) + "%"; if (k < 1) requestAnimationFrame(tick); else shown = target; })(t0);
   $("cnt").textContent = done + " of " + n;
   $("v-today").classList.toggle("locked", n > 0 && done === n);
+  if (sel === today && n) { if (lastDone !== null && lastDone < LOCK() && done >= LOCK()) { clearTimeout(lockT); lockT = setTimeout(() => pushNote({ type: "locked", d: today }), 4000); } lastDone = done; }
   $("streak").textContent = streak(); if (sel === today) syncStreak();
   $("gymWeek").textContent = weekGym() + "/" + ((plan().targets || {}).gym_days || 3);
   const gb = $("gymBtn"); gb.classList.toggle("on", !!day().gym); gb.textContent = day().gym ? "✓ Gym done" : sel === today ? "Gym today" : "Gym that day";
@@ -777,6 +779,57 @@ $("menu").addEventListener("click", async e => { const b = e.target.closest("[da
     saveProfile(); haptic("ok"); drawMenu(); toast(add.length + " new " + k.toLowerCase() + " ideas added"); }
   catch (er) { haptic("err"); toast(er.message, 1); busy(b, false); } }, true);
 
+/* ---------- push notifications ---------- */
+const PUSH_OK = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const NT_KINDS = [["circle", "Circle activity", "Someone locks in, joins, starts or signs a pact"], ["posts", "Friends' posts", "When a friend posts"], ["social", "Likes and comments", "On your posts"], ["friends", "Friends and invites", "Requests, and people who join with your link"], ["nudge", "Evening reminder", "2 hours before lights out if you're not locked in yet"]];
+let NPREFS = null, SWREG = null;
+function pushNote(b) { if (!sb || DEMO || !U) return; try { sb.functions.invoke("push", { body: Object.assign({ action: "notify" }, b) }).catch(() => {}); } catch (e) {} }
+function swReady() { if (!("serviceWorker" in navigator)) return Promise.resolve(null); if (SWREG) return Promise.resolve(SWREG);
+  return navigator.serviceWorker.register("sw.js", { scope: "./" }).then(r => (SWREG = r)).catch(() => null); }
+const ntState = () => !PUSH_OK ? "none" : Notification.permission;
+function notifRows() { const st = ntState(), p = NPREFS || {};
+  if (st === "none") return `<div class="set-row"><span>${IOS && !STANDALONE ? "Add the app to your Home Screen first" : "Not available here"}<small>${IOS ? (STANDALONE ? "Needs iOS 16.4 or newer. Update your iPhone, then come back." : "iPhone only sends notifications to apps on the Home Screen. Share → Add to Home Screen, then open it from there.") : "This browser can't do push notifications."}</small></span></div>`;
+  if (st === "denied") return `<div class="set-row"><span>Notifications are blocked<small>${IOS ? "iPhone Settings → Notifications → Wakora Lab → Allow Notifications." : "Allow them for this site in your browser settings."}</small></span></div>`;
+  if (st !== "granted" || !localStorage.getItem("gu_push")) return `<button class="set-row" type="button" id="ntOn"><span>Turn on notifications<small>Know when your circle moves, even with the app closed</small></span>${chev}</button>`;
+  return NT_KINDS.map(([k, t, d]) => `<div class="set-row"><span>${t}<small>${d}</small></span>${tgl("nt_" + k, p[k] !== false)}</div>`).join("") + `<button class="set-row" type="button" id="ntTest"><span>Send me a test</span>${chev}</button>`; }
+async function loadPrefs() { if (!sb || DEMO || !U) return; const { data } = await sb.from("push_prefs").select("prefs").eq("user_id", U.id).maybeSingle(); NPREFS = (data && data.prefs) || {}; const bx = $("ntBox"); if (bx) bx.innerHTML = notifRows(); }
+async function enablePush(btn) { if (!PUSH_OK) { toast(IOS ? "Add the app to your Home Screen first." : "This browser can't do notifications.", 1); return false; }
+  if (btn) busy(btn, true);
+  try { const perm = await Notification.requestPermission(); if (perm !== "granted") throw new Error(perm === "denied" ? "Notifications are blocked. Turn them on in Settings." : "No problem. You can turn them on later.");
+    const reg = await swReady(); if (!reg) throw new Error("Couldn't start notifications. Try again.");
+    await navigator.serviceWorker.ready;
+    const { data: v, error: ve } = await sb.functions.invoke("push", { body: { action: "vapid" } }); if (ve || !v || !v.key) throw new Error("Notifications are warming up. Try again in a minute.");
+    const raw = Uint8Array.from(atob(v.key.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((v.key.length + 3) % 4)), c => c.charCodeAt(0));
+    let sub = await reg.pushManager.getSubscription(); if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+    const j = sub.toJSON(); const { error } = await sb.from("push_subs").upsert({ endpoint: j.endpoint, user_id: U.id, p256dh: j.keys.p256dh, auth: j.keys.auth, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    if (error) throw new Error("Couldn't save this phone. Try again.");
+    await sb.from("push_prefs").upsert({ user_id: U.id }, { onConflict: "user_id", ignoreDuplicates: true });
+    try { localStorage.setItem("gu_push", "1"); } catch (e) {} haptic("ok"); toast("Notifications on");
+    await loadPrefs(); drawPushCard(); return true;
+  } catch (e) { toast(e.message || "Couldn't turn them on.", 1); return false; } finally { if (btn) busy(btn, false); } }
+async function pushBoot() { if (!PUSH_OK || DEMO || !U) return; await swReady();
+  if (Notification.permission === "granted" && localStorage.getItem("gu_push")) { // keep this phone's subscription fresh
+    try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+      if (!sub) { localStorage.removeItem("gu_push"); } else { const j = sub.toJSON(); await sb.from("push_subs").upsert({ endpoint: j.endpoint, user_id: U.id, p256dh: j.keys.p256dh, auth: j.keys.auth, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }); } } catch (e) {} }
+  try { if (localStorage.getItem("gu_newmem")) { localStorage.removeItem("gu_newmem"); pushNote({ type: "joined" }); } } catch (e) {}
+  drawPushCard(); }
+function drawPushCard() { const el = $("pushCard"); if (!el) return; let skip = false; try { skip = !!localStorage.getItem("gu_push_skip"); } catch (e) {}
+  const show = !skip && !DEMO && (ntState() === "default" || (ntState() === "granted" && !localStorage.getItem("gu_push"))) && (STANDALONE || !IOS);
+  el.hidden = !show; }
+document.addEventListener("click", async e => {
+  if (e.target.closest("#ntOn") || e.target.closest("#pcOn")) { e.preventDefault(); await enablePush(e.target.closest("button")); }
+  if (e.target.closest("#pcNo")) { try { localStorage.setItem("gu_push_skip", "1"); } catch (er) {} drawPushCard(); }
+  const tb = e.target.closest("#ntTest"); if (tb) { busy(tb, true); const { data } = await sb.functions.invoke("push", { body: { action: "test" } }); busy(tb, false);
+    toast(data && data.sent ? "Sent. Check your lock screen." : "Nothing went out. Turn notifications off and on again.", !(data && data.sent)); } });
+document.addEventListener("change", async e => { const id = e.target.id || ""; if (!id.startsWith("nt_")) return;
+  NPREFS = Object.assign({}, NPREFS || {}, { [id.slice(3)]: e.target.checked }); haptic();
+  const { error } = await sb.from("push_prefs").upsert({ user_id: U.id, prefs: NPREFS, updated_at: new Date().toISOString() }); if (error) toast("Couldn't save that.", 1); });
+// tapping a notification opens the right place
+function openFromUrl(u) { const h = String(u || "").split("#")[1] || ""; if (!h || !U) return;
+  if (h.startsWith("circle=")) { go("social"); setTimeout(() => openCircleView(h.slice(7)), 300); } else if (h === "social") go("social"); }
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.type === "open") openFromUrl(e.data.url); });
+window.addEventListener("load", () => { if (location.hash && /^#(circle=|social$)/.test(location.hash)) { const h = location.hash; history.replaceState(null, "", location.pathname + location.search); const t = setInterval(() => { if (U && curScr === "appScreen") { clearInterval(t); openFromUrl(h); } }, 500); setTimeout(() => clearInterval(t), 15000); } });
+
 /* ---------- app icon ---------- */
 const APPICONS = { lime: { name: "Lab Lime (default)", d: "The original" }, dark: { name: "Graphite", d: "Dark tile, lime mark" }, light: { name: "Bone", d: "Light tile, dark mark" }, mono: { name: "Mono", d: "Black and white" }, auto: { name: "Match my phone", d: "Dark or light, like your phone" } };
 const iconPick = () => { try { const v = localStorage.getItem("gu_icon"); return APPICONS[v] ? v : "lime"; } catch (e) { return "lime"; } };
@@ -796,7 +849,7 @@ document.addEventListener("click", e => { if (e.target.closest("#stIcon")) openI
 /* ---------- settings ---------- */
 const chev = '<svg class="ic chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
 const tgl = (id, on) => `<label class="tgl"><input type="checkbox" id="${id}"${on ? " checked" : ""}><i></i></label>`;
-function openSettings() { haptic(); const nm = (P && P.name) || "", init = (nm || (U && U.email) || "?").trim().charAt(0).toUpperCase(), n = habits().length;
+function openSettings() { haptic(); if (NPREFS === null) loadPrefs(); const nm = (P && P.name) || "", init = (nm || (U && U.email) || "?").trim().charAt(0).toUpperCase(), n = habits().length;
   openSheet(`<div class="set">
     <div class="set-head"><div class="avatar big">${esc(init)}</div><div><h3>${esc(nm || "Your account")}</h3><p class="mute small">${esc(U && U.email)}</p>${MEM && MEM.no === 1 ? FB(MEM) : ""}</div></div>
     <p class="set-lbl">Profile</p><div class="set-g">
@@ -809,6 +862,7 @@ function openSettings() { haptic(); const nm = (P && P.name) || "", init = (nm |
       <label class="set-row"><span>Wake up</span><input type="time" id="stWake" value="${esc(to24(wakeT()))}"></label>
       <label class="set-row"><span>Lights out</span><input type="time" id="stBed" value="${esc(to24(bedT(), 1))}"></label>
       <button class="set-row" type="button" id="stAlarm"><span>Set up the alarm Shortcut again</span>${chev}</button></div>
+    <p class="set-lbl">Notifications</p><div class="set-g" id="ntBox">${notifRows()}</div>
     <p class="set-lbl">App</p><div class="set-g">
       <button class="set-row" type="button" id="stIcon"><span>App icon<small>${esc(APPICONS[iconPick()].name)}</small></span>${chev}</button>
       <div class="set-row"><span>Haptics<small>Little taps when you check things off</small></span>${tgl("stHap", HAP)}</div>
@@ -1263,11 +1317,11 @@ function circleNewSheet(join) { openSheet(join ? `<h3 style="margin-top:0">Join 
 function openCircleView(id) { openCid = id; expand = {}; socTab = "circles"; if ($("socSeg") && location.hash === "#social") socShow("circles"); }
 function go(v) { if (location.hash !== "#" + v) location.hash = "#" + v; else if (v === "social") drawSocial(); }
 async function joinByCode(code) { const { data, error } = await sb.rpc("join_circle", { c: code }); if (error || !data || !data.ok) { toast((data && data.error) || "Couldn't join that circle.", 1); return false; }
-  haptic("ok"); toast(data.already ? "You're already in " + data.name : "You're in " + data.name); CIRCS = null; await loadCircles(); go("social"); openCircleView(data.id); return true; }
+  if (!data.already) pushNote({ type: "circle_join", cid: data.id }); haptic("ok"); toast(data.already ? "You're already in " + data.name : "You're in " + data.name); CIRCS = null; await loadCircles(); go("social"); openCircleView(data.id); return true; }
 async function pendingCircle() { let c = ""; try { c = localStorage.getItem("gu_circle") || ""; } catch (e) {} if (!c || !U) return; try { localStorage.removeItem("gu_circle"); } catch (e) {} await joinByCode(c); }
 let holdT = null;
 function startHold(b) { b.classList.add("holding"); haptic(); holdT = setTimeout(async () => { b.classList.remove("holding"); b.classList.add("done"); haptic("ok");
-  const pid = CIRC && CIRC.pact && CIRC.pact.id; if (!pid) return; const { error } = await sb.from("pact_signs").insert({ pact_id: pid, user_id: U.id });
+  const pid = CIRC && CIRC.pact && CIRC.pact.id; if (!pid) return; const { error } = await sb.from("pact_signs").insert({ pact_id: pid, user_id: U.id }); if (!error) pushNote({ type: "pact_sign", pact: pid });
   if (error && !/duplicate/i.test(error.message)) { toast("Couldn't sign. Try again.", 1); b.classList.remove("done"); return; }
   if (typeof confetti === "function") confetti(); toast("Signed. Now keep it."); setTimeout(() => drawCircle(true), 900); }, 1200); }
 function stopHold(b) { if (b && !b.classList.contains("done")) b.classList.remove("holding"); clearTimeout(holdT); }
@@ -1292,7 +1346,7 @@ document.addEventListener("click", async e => { const t = e.target;
     if (empty) { empty.value = rc.dataset.rule; rc.remove(); haptic(); } }
   if (t.closest("#pactGo")) { const title = $("pT").value.trim(); if (title.length < 2) { toast("Name the pact.", 1); return; }
     const days = +(($("pLen").querySelector(".on") || {}).dataset || {}).len || 30, rules = [...document.querySelectorAll(".rule-in")].map(i => i.value.trim()).filter(Boolean).slice(0, 5);
-    const b = $("pactGo"); busy(b, true); const { error } = await sb.rpc("start_pact", { cid: openCid, t: title, r: rules, days }); busy(b, false);
+    const b = $("pactGo"); busy(b, true); const { error } = await sb.rpc("start_pact", { cid: openCid, t: title, r: rules, days }); busy(b, false); if (!error) pushNote({ type: "pact_start", cid: openCid });
     if (error) { toast(error.message || "Couldn't start it.", 1); return; } closeSheet(); haptic("ok"); if (typeof confetti === "function") confetti(); toast("Pact started. Get everyone to sign."); drawCircle(true); }
   if (t.closest("#cLeave")) { const b = t.closest("#cLeave"); const mine = CIRC && CIRC.circle.mine;
     if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = mine ? "Tap again to delete it for everyone" : "Tap again to leave"; haptic("err"); return; }
@@ -1345,7 +1399,7 @@ let lastTap = 0;
 document.addEventListener("click", e => { const d = e.target.closest("[data-dbl]"); if (!d) return; const now = Date.now(); if (now - lastTap < 320) { const x = FEED.find(y => y.id === d.dataset.dbl); const h = d.querySelector(".bigheart"); h.classList.remove("go"); void h.offsetWidth; h.classList.add("go"); if (x && !x._mine) toggleLike(x.id, document.querySelector(`[data-like="${x.id}"]`)); } lastTap = now; });
 async function toggleLike(id, btn) { const x = FEED.find(y => y.id === id); if (!x) return; x._mine = !x._mine; x._likes = (x._likes || 0) + (x._mine ? 1 : -1); haptic(x._mine ? "ok" : undefined);
   if (btn) { btn.classList.toggle("on", x._mine); btn.querySelector("span").textContent = x._likes || ""; btn.classList.remove("burst"); void btn.offsetWidth; if (x._mine) btn.classList.add("burst"); }
-  const r = x._mine ? await sb.from("post_likes").insert({ post_id: id, user_id: U.id }) : await sb.from("post_likes").delete().eq("post_id", id).eq("user_id", U.id); if (r && r.error) toast("Couldn't save that like.", 1); }
+  const r = x._mine ? await sb.from("post_likes").insert({ post_id: id, user_id: U.id }) : await sb.from("post_likes").delete().eq("post_id", id).eq("user_id", U.id); if (r && r.error) toast("Couldn't save that like.", 1); else if (x._mine) pushNote({ type: "like", post: id }); }
 /* compose */
 let PF = null;
 function openComposer() { haptic(); PF = null; const minor = isMinor(P && P.answers);
@@ -1365,7 +1419,7 @@ document.addEventListener("click", async e => {
       const body = PF.type === "video" ? PF.file : toBlob(PF.data); bar.firstElementChild.style.width = "55%";
       const up = await sb.storage.from("social").upload(path, body, { contentType: PF.type === "video" ? (PF.file.type || "video/mp4") : "image/jpeg" }); if (up.error) throw up.error; urlCache[path] = PF.url; }
     bar.firstElementChild.style.width = "85%"; const vis = $("pVis") ? ($("pVis").querySelector("button.on") || {}).dataset.v || "friends" : "friends";
-    const { data, error } = await sb.from("posts").insert({ user_id: U.id, caption: cap || null, media_path: path, media_type: PF ? PF.type : null, visibility: vis }).select().single(); if (error) throw error;
+    const { data, error } = await sb.from("posts").insert({ user_id: U.id, caption: cap || null, media_path: path, media_type: PF ? PF.type : null, visibility: vis }).select().single(); if (error) throw error; pushNote({ type: "post", id: data.id });
     bar.firstElementChild.style.width = "100%"; FEED.unshift(Object.assign(data || {}, { _likes: 0, _cm: 0 })); await wait(250); closeSheet(); haptic("ok"); confetti(); renderFeed(); toast("Posted"); }
   catch (er) { haptic("err"); toast(er.message || "Upload failed", 1); bar.hidden = true; } busy(go, false); });
 /* comments */
@@ -1376,7 +1430,7 @@ async function openComments(id) { haptic(); CMP = id; openSheet(`<h3>Comments</h
   if (CMP !== id || !$("cmList")) return; $("cmList").innerHTML = rows.length ? rows.map(cmRow).join("") : `<p class="mute small" id="cmNone">No comments yet. Be first.</p>`; }
 const cmRow = r => { const u = SPmap[r.user_id] || {}; return `<div class="cm">${AV(u, "sm")}<div><b>${esc(u.username || "someone")}</b> ${esc(r.body)}<small>${ago(r.created_at)}</small></div></div>`; };
 document.addEventListener("click", async e => { if (!e.target.closest("#cmGo")) return; const t = $("cmIn").value.trim(); if (!t || !CMP) return; $("cmIn").value = "";
-  const { data, error } = await sb.from("post_comments").insert({ post_id: CMP, user_id: U.id, body: t }).select().single(); if (error) { toast(error.message, 1); return; }
+  const { data, error } = await sb.from("post_comments").insert({ post_id: CMP, user_id: U.id, body: t }).select().single(); if (error) { toast(error.message, 1); return; } pushNote({ type: "comment", id: data.id });
   haptic("ok"); const n = $("cmNone"); if (n) n.remove(); $("cmList").insertAdjacentHTML("beforeend", cmRow(data || { user_id: U.id, body: t, created_at: new Date().toISOString() })); const x = FEED.find(y => y.id === CMP); if (x) { x._cm = (x._cm || 0) + 1; renderFeed(); } });
 /* leaderboard */
 async function drawBoard() { const p = $("socPane"); if (!p) return; const minor = isMinor(P && P.answers);
@@ -1405,8 +1459,8 @@ document.addEventListener("input", e => { if (e.target.id !== "fQ") return; clea
   fqT = setTimeout(async () => { if (q.length < 2) { $("fRes").innerHTML = ""; return; } const { data } = await sb.from("social_profiles").select("*").ilike("username", q + "%").limit(10); const rows = (data || []).filter(x => x.id !== U.id); rows.forEach(x => SPmap[x.id] = x); await signUrls(rows.map(r => r.avatar_path));
     if (!$("fRes")) return; $("fRes").innerHTML = rows.length ? rows.map(u => { const f = FR2.find(x => (x.requester === u.id || x.addressee === u.id)); return frow(u, f ? `<span class="mute small">${f.status === "accepted" ? "Friends" : "Pending"}</span>` : `<button class="btn acc sm" type="button" data-add="${u.id}">Add</button>`); }).join("") : `<p class="mute small">No one with that username.</p>`; }, 300); });
 document.addEventListener("click", async e => {
-  const a = e.target.closest("[data-add]"); if (a) { busy(a, true); const { error } = await sb.from("friendships").insert({ requester: U.id, addressee: a.dataset.add }); if (error) { toast(/duplicate|unique/i.test(error.message) ? "Already requested" : error.message, 1); busy(a, false); return; } haptic("ok"); a.outerHTML = `<span class="mute small">Requested ✓</span>`; FR2.push({ requester: U.id, addressee: a.dataset.add, status: "pending" }); }
-  const ac = e.target.closest("[data-acc]"); if (ac) { busy(ac, true); await sb.from("friendships").update({ status: "accepted" }).eq("id", +ac.dataset.acc || ac.dataset.acc); haptic("ok"); confetti(); drawFriends(); }
+  const a = e.target.closest("[data-add]"); if (a) { busy(a, true); const { error } = await sb.from("friendships").insert({ requester: U.id, addressee: a.dataset.add }); if (error) { toast(/duplicate|unique/i.test(error.message) ? "Already requested" : error.message, 1); busy(a, false); return; } pushNote({ type: "friend_req", to: a.dataset.add }); haptic("ok"); a.outerHTML = `<span class="mute small">Requested ✓</span>`; FR2.push({ requester: U.id, addressee: a.dataset.add, status: "pending" }); }
+  const ac = e.target.closest("[data-acc]"); if (ac) { busy(ac, true); const { data: fa } = await sb.from("friendships").update({ status: "accepted" }).eq("id", +ac.dataset.acc || ac.dataset.acc).select("requester").maybeSingle(); if (fa) pushNote({ type: "friend_ok", to: fa.requester }); haptic("ok"); confetti(); drawFriends(); }
   const dc = e.target.closest("[data-dec]"); if (dc) { await sb.from("friendships").delete().eq("id", +dc.dataset.dec || dc.dataset.dec); haptic(); drawFriends(); }
   const uf = e.target.closest("[data-unf]"); if (uf) { if (!uf.dataset.sure) { uf.dataset.sure = 1; uf.textContent = "Sure?"; haptic("err"); return; } await sb.from("friendships").delete().eq("id", +uf.dataset.unf || uf.dataset.unf); drawFriends(); }
 });
