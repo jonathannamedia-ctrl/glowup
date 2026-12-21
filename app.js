@@ -355,7 +355,7 @@ const ICONS = {
 const GOALS = ["Build muscle", "Lose fat", "Clear skin", "Fade dark marks", "Fix my sleep", "Fix under-eyes", "Better hair", "Better style", "Whiter teeth", "Better posture", "More confidence"];
 const STEPS = [
   { ic: "user", sec: "About you", t: "First, what should we call you?", s: "Your plan is built only for you.", f: [{ k: "name", type: "text", ph: "First name", req: 1, big: 1 }] },
-  { ic: "user", sec: "About you", t: "How old are you?", s: "Plans are different for teens and adults.", f: [{ k: "age", type: "number", ph: "Age", req: 1, big: 1 }] },
+  { ic: "user", sec: "About you", t: "How old are you?", s: "Wakora is for ages 16 and up.", f: [{ k: "age", type: "number", ph: "Age", req: 1, big: 1 }] },
   { ic: "body", sec: "About you", t: "Tell us about your body.", s: "Optional, but it makes your food targets accurate.", f: [{ k: "sex", type: "choice", label: "Sex", o: ["Male", "Female", "Prefer not to say"], wide: 1 }, { k: "height", type: "text", label: "Height", ph: "5'10\"", half: 1 }, { k: "weight", type: "number", label: "Weight (lb)", half: 1 }] },
   { ic: "target", sec: "Your goals", t: "What do you want to change?", s: "Pick everything that matters to you.", f: [{ k: "goals", type: "multi", o: GOALS, req: 1 }] },
   { ic: "cal", sec: "Your day", t: "Anything fixed in your week?", s: "Work, school, shifts. The AI plans your sleep around this.", f: [{ k: "schedule", type: "textarea", ph: "e.g. work 9 to 5, classes Mon/Wed 8am, shifts change weekly" }] },
@@ -422,6 +422,7 @@ $("obStep").addEventListener("click", e => { const b = e.target.closest(".opt");
   if (isAuto(live()[ob.i])) { const at = ob.i; setTimeout(() => { if (ob.i === at && !$("obScreen").hidden) advance(); }, 550); } });
 function advance() { readStep(); const L = live();
   if (missing()) { haptic("err"); toast("Fill this in to continue."); return; }
+  if (live()[ob.i].f.some(f => f.k === "age") && !(+ob.a.age >= 16 && +ob.a.age <= 100)) { haptic("err"); toast(+ob.a.age > 0 && +ob.a.age < 16 ? "Wakora is for ages 16 and up." : "Enter your real age.", 1); return; }
   if (ob.i < L.length - 1) { ob.i++; drawStep(1); } else buildPlan(); }
 $("obNext").addEventListener("click", () => { haptic(); advance(); });
 $("obStep").addEventListener("click", async e => { const b = e.target.closest("#obSleepAI"); if (!b || b.disabled) return; haptic(); readStep(); busy(b, true);
@@ -1469,7 +1470,7 @@ document.addEventListener("click", async e => { const t = e.target;
   if (t.closest("#circleCard")) { haptic(); const c = (CIRCS || [])[0]; go("social"); if (c) openCircleView(c.id); else socShow("circles"); } });
 /* ---------- places + map ----------
    Live location never leaves the phone. The server only hears "got to X" / "left X" for places the person added. */
-const isKid = () => { const g = +(((P && P.answers) || {}).age); return g > 0 && g < 13; };
+const isKid = () => { const g = +(((P && P.answers) || {}).age); return g > 0 && g < 16; };
 let MYPL = null, LPAUSE = false, geoId = null, MAP = null, MLAY = null, MEDIT = null, MEPOS = null, MCENT = null;
 const FT = m => { const f = m * 3.28084; return f < 1000 ? Math.round(f / 10) * 10 + " ft" : (m / 1609.34).toFixed(2).replace(/0$/, "") + " mi"; };
 const hav = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(x)); };
@@ -1500,7 +1501,7 @@ function placesCard(b) { const rows = placeRows(b), L = (MYPL || []).filter(p =>
   return `<div class="card plc"><div class="plc-h"><b>Places</b><button type="button" class="btn sm" id="mapOpen">${PIN}Open map</button></div>${rows.length ? rows.map(({ p, m }) => `<div class="plc-r">${AV({ display_name: m.name, username: m.username, avatar_path: m.avatar }, "sm")}<span><b>${esc(m.me ? "You" : m.name)}</b> ${p.kind === "arrive" ? `${m.me ? "are" : "is"} at ${esc(p.name)}` : `left ${esc(p.name)}`}</span><small class="mute">${ago(p.at)}</small></div>`).join("") : `<p class="mute small">${mineHere ? "Nobody's checked in anywhere today." : "Add the gym, work or school. Your circle gets a ping when you get there or leave."}</p>`}${L.length && !LPAUSE ? `<div class="ckrow hscroll">${ckChips(L)}</div>` : ""}</div>`; }
 /* full screen map */
 function loadLeaflet() { if (window.L) return Promise.resolve(); return new Promise((ok, no) => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "vendor/leaflet.css"; document.head.appendChild(l); const s = document.createElement("script"); s.src = "vendor/leaflet.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
-async function openMap() { haptic(); if (isKid()) { toast("Places are for members 13 and up.", 1); return; }
+async function openMap() { haptic(); if (isKid()) { toast("Places are for members 16 and up.", 1); return; }
   let o = $("mapOv"); if (!o) { o = document.createElement("div"); o.id = "mapOv"; o.innerHTML = `<div id="mapBox"></div><button type="button" class="mbtn mback" id="mapX" aria-label="Close map"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="mbtn mloc" id="mapMe" aria-label="Go to my location"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button><div class="mcross" id="mCross" hidden>${PIN}</div><div class="mpan" id="mPan"></div>`; document.body.appendChild(o); }
   document.body.classList.add("map-on"); MEDIT = null; $("mPan").innerHTML = `<div class="skel sm"></div>`;
   try { await Promise.all([loadLeaflet(), loadPlaces()]); } catch (e) { toast("Couldn't load the map. Check your connection.", 1); closeMap(); return; }
@@ -1558,7 +1559,7 @@ document.addEventListener("click", async e => { const T = e.target;
   const n = T.closest("[data-pln]"); if (n) { haptic(); $("plN").value = n.dataset.pln; }
   const l = T.closest("[data-ll]"); if (l) { haptic(); const [a, b] = l.dataset.ll.split(",").map(Number); MAP.setView([a, b], 16, { animate: false }); fitR(); if (!$("plN").value) $("plN").value = l.querySelector("b").textContent.slice(0, 30); $("plRes").innerHTML = ""; }
   const sv = T.closest("#plSave"); if (sv && MEDIT) { const name = $("plN").value.trim(); if (!name) { toast("Name the place.", 1); return; } const c = MAP.getCenter().wrap(), isNew = !MEDIT.id, row = { name, lat: +c.lat.toFixed(6), lng: +c.lng.toFixed(6), radius: Math.round(MEDIT.radius), circles: (CIRCS || []).filter(x => { const t = $("plc_" + x.id); return t && t.checked; }).map(x => x.id), show_pin: !!($("plPin") && $("plPin").checked) };
-    busy(sv, true); const { error } = isNew ? await sb.from("places").insert(Object.assign({ user_id: U.id }, row)) : await sb.from("places").update(row).eq("id", MEDIT.id); busy(sv, false); if (error) { haptic("err"); toast(/13 and up|10 places/.test(error.message) ? error.message : "Couldn't save it. Try again.", 1); return; }
+    busy(sv, true); const { error } = isNew ? await sb.from("places").insert(Object.assign({ user_id: U.id }, row)) : await sb.from("places").update(row).eq("id", MEDIT.id); busy(sv, false); if (error) { haptic("err"); toast(/16 and up|10 places/.test(error.message) ? error.message : "Couldn't save it. Try again.", 1); return; }
     haptic("ok"); toast(isNew ? "Saved. Check in with one tap from Today." : "Place saved"); MEDIT = null; await loadPlaces(); drawMap(true); geoWatch(true); }
   if (T.closest("#plAuto") && MEDIT) { haptic(); autoSheet((MYPL || []).find(p => p.id === MEDIT.id)); }
   const d = T.closest("#plDel"); if (d && MEDIT) { if (!d.dataset.sure) { d.dataset.sure = 1; d.textContent = "Tap again to delete"; haptic("err"); return; } await sb.from("places").delete().eq("id", MEDIT.id); MEDIT = null; toast("Place deleted"); await loadPlaces(); drawMap(true); }

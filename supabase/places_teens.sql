@@ -1,11 +1,11 @@
--- v3.1: Places opens to 13+. For under 18s the server enforces two things no toggle can change:
+-- v3.1: Places is for 16+ (is_under13 keeps its old name but checks under 16). For under 18s the server enforces two things no toggle can change:
 --   their exact pin is never shown, and only accepted friends in the circle see or get pinged about their places.
 create or replace function public.is_under13(u uuid) returns boolean language sql security definer stable set search_path = public as $$
-  select coalesce((select case when p.answers->>'age' ~ '^\d{1,3}$' then (p.answers->>'age')::int < 13 else false end from public.profiles p where p.id = u), false);
+  select coalesce((select case when p.answers->>'age' ~ '^\d{1,3}$' then (p.answers->>'age')::int < 16 else false end from public.profiles p where p.id = u), false);
 $$;
 create or replace function public.places_guard() returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  if public.is_under13(new.user_id) then raise exception 'Places are for members 13 and up.'; end if;
+  if public.is_under13(new.user_id) then raise exception 'Places are for members 16 and up.'; end if;
   if public.is_minor(new.user_id) then new.show_pin := false; end if;
   if tg_op = 'INSERT' and (select count(*) from public.places where user_id = new.user_id) >= 10 then raise exception 'You can have up to 10 places.'; end if;
   return new;
