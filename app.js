@@ -1,4 +1,4 @@
-/* Wakora app. Multi-user: Supabase auth + database, AI through the "ai" edge function. */
+/* Wakora Lab app. Multi-user: Supabase auth + database, AI through the "ai" edge function. */
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
@@ -116,7 +116,7 @@ let seen = false; try { seen = !!sessionStorage.getItem("gu_spl"); sessionStorag
 async function splash() {
   const sp = $("splash");
   if (seen) { sp.remove(); return; }
-  $("spT").innerHTML = "WAKORA".split("").map((c, k) => `<span style="animation-delay:${(1.1 + k * 0.08).toFixed(3)}s">${c === " " ? "&nbsp;" : c}</span>`).join("");
+  $("spT").innerHTML = "WAKORA LAB".split("").map((c, k) => `<span style="animation-delay:${(1.1 + k * 0.08).toFixed(3)}s">${c === " " ? "&nbsp;" : c}</span>`).join("");
   try { await Promise.race([Promise.all([document.fonts ? document.fonts.ready : 0, upd]), wait(1200)]); } catch (e) {}
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   sp.classList.add("go");
@@ -570,8 +570,8 @@ const wakeT = () => (P && P.answers && P.answers.alarm) || (plan().targets || {}
 const bedT = () => (P && P.answers && P.answers.bedtime) || (plan().targets || {}).bed || (P && P.answers && P.answers.bed) || "";
 
 /* ---------- alarm ---------- */
-/* iPhone web apps can't ring alarms on their own, so "Set alarm" runs a one-time Shortcut ("Wakora Alarm") that creates a real Clock alarm. */
-const SC_NAME = "Wakora Alarm";
+/* iPhone web apps can't ring alarms on their own, so "Set alarm" runs a one-time Shortcut ("Wakora Lab Alarm") that creates a real Clock alarm. */
+const SC_NAME = "Wakora Lab Alarm";
 function drawAlarm() { $("alTime").textContent = wakeT() ? fmtT(wakeT()) : "Not set"; $("alBed").textContent = bedT() ? "Lights out " + fmtT(bedT(), 1) : ""; }
 const runSC = t => { location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(SC_NAME) + "&input=text&text=" + encodeURIComponent(t); };
 $("alSet").addEventListener("click", () => { haptic();
@@ -579,7 +579,7 @@ $("alSet").addEventListener("click", () => { haptic();
   const t = fmtT(wakeT()); let ready = false; try { ready = localStorage.getItem("gu_sc") === "1"; } catch (e) {}
   if (ready) runSC(t); else openSheet(alarmHelp(t)); });
 function alarmHelp(t) { return `<h3>One-time alarm setup</h3><p class="mute small">iPhone only lets apps make real alarms through Shortcuts. Set it up once (about a minute). After that, this button puts your alarm in the Clock app every time.</p>
-  <ol class="steps-n"><li>Open the <b>Shortcuts</b> app and tap <b>+</b></li><li>Search for the action <b>Create Alarm</b> and add it</li><li>Tap the time in that action and choose <b>Shortcut Input</b></li><li>Tap the label and type <b>Wakora</b></li><li>Rename the shortcut to exactly <b>${SC_NAME}</b> and tap Done</li></ol>
+  <ol class="steps-n"><li>Open the <b>Shortcuts</b> app and tap <b>+</b></li><li>Search for the action <b>Create Alarm</b> and add it</li><li>Tap the time in that action and choose <b>Shortcut Input</b></li><li>Tap the label and type <b>Wakora Lab</b></li><li>Rename the shortcut to exactly <b>${SC_NAME}</b> and tap Done</li></ol>
   <button class="btn acc big" type="button" id="scDone" data-t="${esc(t)}">Done, set my ${esc(t)} alarm</button>
   <button class="btn text" type="button" id="scOpen">Open Shortcuts</button>
   <p class="mute small">Alarm not showing up? Check the shortcut name matches exactly, then tap Set alarm again.</p>`; }
@@ -697,7 +697,7 @@ function openSettings() { haptic(); const nm = (P && P.name) || "", init = (nm |
       <div id="pwBox" hidden class="set-pw"><input type="password" id="stPwIn" autocomplete="new-password" placeholder="New password (8+ characters)"><button class="btn acc sm" type="button" id="stPwGo"><span class="bl">Save</span><span class="spin"></span></button></div>
       <button class="set-row" type="button" id="signout"><span>Sign out</span>${chev}</button>
       <button class="set-row danger" type="button" id="stWipe"><span>Erase my data<small>Deletes your plan, days, photos list, chats and hustles</small></span></button></div>
-    <p class="mute small" style="text-align:center;margin-top:16px">Wakora · version ${esc(window.BUILD)}</p></div>`, null, 1); }
+    <p class="mute small" style="text-align:center;margin-top:16px">Wakora Lab · version ${esc(window.BUILD)}</p></div>`, null, 1); }
 document.addEventListener("change", e => { const id = e.target.id;
   if (id === "stName") { const v = e.target.value.trim(); if (!v) return; P.name = v; P.answers = Object.assign({}, P.answers, { name: v }); saveProfile(); drawHead(); toast("Name saved"); }
   if (id === "stWake" || id === "stBed") { const v = e.target.value; if (!v) return; const f = fmtT(v, id === "stBed");
