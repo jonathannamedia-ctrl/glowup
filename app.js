@@ -399,7 +399,7 @@ function drawRing(anim) {
 function sparks(el) { if (RM || !el) return; const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
   for (let k = 0; k < 10; k++) { const s = document.createElement("i"); s.className = "spark"; const a = k / 10 * Math.PI * 2, d = 24 + Math.random() * 18;
     s.style.cssText = `left:${cx}px;top:${cy}px;--x:${Math.cos(a) * d}px;--y:${Math.sin(a) * d}px`; document.body.appendChild(s); setTimeout(() => s.remove(), 600); } }
-function confetti() { if (RM) return; const cols = ["#c9d3ff", "#9db0ff", "#6f86ff", "#eeece6", "#8fd6ae"];
+function confetti() { if (RM) return; const cols = ["#ddff7a", "#c6f432", "#a6cb33", "#eeece6", "#8fd6ae"];
   for (let k = 0; k < 60; k++) { const c = document.createElement("i"); c.className = "conf";
     c.style.cssText = `left:${Math.random() * 100}vw;background:${cols[k % 5]};--x:${((Math.random() - .5) * 160).toFixed(0)}px;--r:${(Math.random() * 720 - 360).toFixed(0)}deg;--d:${(1.6 + Math.random() * 1.2).toFixed(2)}s;--w:${(Math.random() * .25).toFixed(2)}s`;
     document.body.appendChild(c); setTimeout(() => c.remove(), 3300); } }
@@ -543,7 +543,7 @@ function drawCal(id) { const el = $(id); if (!el) return; const base = calM[id] 
   h += ["S", "M", "T", "W", "T", "F", "S"].map(x => `<div class="wd">${x}</div>`).join("");
   for (let i = 0; i < lead; i++) h += '<div class="cd empty"></div>';
   for (let d = 1; d <= days; d++) { const k = dkey(new Date(y, m, d)), n = doneOf(k), fut = k > today, a = n / (N() || 1);
-    const bg = n ? `background:rgba(157,176,255,${(0.15 + a * 0.85).toFixed(2)});color:${a > 0.55 ? "#0a0a0b" : "var(--ink)"}` : "";
+    const bg = n ? `background:rgba(198,244,50,${(0.15 + a * 0.85).toFixed(2)});color:${a > 0.55 ? "#0a0a0b" : "var(--ink)"}` : "";
     h += `<button type="button" class="cd${fut ? " future" : ""}${k === today ? " today" : ""}${k === sel ? " sel" : ""}${n && n === N() ? " full" : ""}" data-k="${k}" ${fut ? "disabled" : ""} style="${bg};animation-delay:${d * 12}ms" aria-label="${k}, ${n} of ${N()} done">${d}</button>`; }
   el.innerHTML = h + "</div>"; }
 document.addEventListener("click", e => { const cm = e.target.closest("[data-cm]"); if (cm) { const w = cm.dataset.w, b = calM[w] || kd(sel); calM[w] = new Date(b.getFullYear(), b.getMonth() + (+cm.dataset.cm), 1); drawCal(w); return; }
@@ -947,7 +947,7 @@ function drawFood() { const k = sel, s = sums(k), T = macroT();
   document.querySelectorAll("[data-calring]").forEach(svg => { const fg = svg.querySelector(".fg"), pct = T ? Math.min(100, s.cal / T.cal * 100) : (s.cal ? 100 : 0); fg.style.strokeDashoffset = 100 - pct; svg.classList.toggle("over", !!T && s.cal > T.cal * 1.05); });
   document.querySelectorAll("[data-calnum]").forEach(el => { const v = T ? Math.round(Math.abs(T.cal - s.cal)) : Math.round(s.cal); tween(el, v); });
   document.querySelectorAll("[data-callbl]").forEach(el => el.textContent = !T ? "cal eaten" : s.cal > T.cal ? "cal over" : "cal left");
-  const M = [["Protein", "p", "#9db0ff"], ["Carbs", "c", "#8fd6ae"], ["Fat", "f", "#ffc45a"]];
+  const M = [["Protein", "p", "#c6f432"], ["Carbs", "c", "#8fd6ae"], ["Fat", "f", "#ffc45a"]];
   document.querySelectorAll("[data-macros]").forEach(el => { el.innerHTML = M.map(([n, key, col]) => { const goal = T ? T[key] : 0, v = Math.round(s[key]);
     return `<div class="mac"><div class="mac-t"><span>${n}</span><b>${v}${goal ? `<small> / ${goal} g</small>` : " g"}</b></div><div class="mac-b"><i style="width:${goal ? Math.min(100, v / goal * 100) : (v ? 100 : 0)}%;background:${col}"></i></div></div>`; }).join(""); });
   const L = $("flist"); if (L) { const log = flog(k).slice().sort((a, b) => (a.t || 0) - (b.t || 0));

@@ -1,7 +1,7 @@
 # Wakora Lab app (formerly Glow Up): notes for Claude
 
 - Renamed to Wakora, then Wakora Lab, on 2026-12-21. Repo/URL stay `glowup` so installed Home Screen copies keep working. Alarm Shortcut is now "Wakora Lab Alarm".
-- Vision (2026-12-21): accountability app for people locking in together. Circles see each other's progress/journal with per-item privacy toggles. The desktop dashboard (Mac/PC, "dashboard OS" with calendar) is meant to be the main product, the phone app the companion. Brand: wakoralab.com, @wakoralab (no blue accent in brand). Monetization TBD.
+- Vision (2026-12-21): accountability app for people locking in together. Circles see each other's progress/journal with per-item privacy toggles. The desktop dashboard (Mac/PC, "dashboard OS" with calendar) is meant to be the main product, the phone app the companion. Brand: wakoralab.com, @wakoralab. Logo locked 2026-12-21: V4 "Lab badge" (sharp double-line W on a Lab Lime tile; member No. on member cards), see brand/README.md. Colors: graphite #121412/#0c0d0c, Lab Lime #c6f432, bone #f1f3ec; water stays blue. No blue/gold in the brand. Invites: unlimited for everyone. Monetization TBD.
 
 - Live at https://jonathannamedia-ctrl.github.io/glowup/ (GitHub Pages from `main`, root).
 - v2 = multi-user app: `index.html` (markup + CSS), `app.js` (all logic), `config.js` (Supabase URL + publishable key, safe to be public).
