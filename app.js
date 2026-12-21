@@ -71,9 +71,33 @@ const pending = {};
 function saveDay(k) { D[k] = D[k] || {}; cache(); clearTimeout(pending[k]);
   pending[k] = setTimeout(() => sb.from("days").upsert({ user_id: U.id, day: k, data: D[k], updated_at: new Date().toISOString() }).then(r => { if (r.error) toast("Couldn't sync. It'll retry next change.", 1); }), 350); }
 
+/* ---------- haptics ---------- */
+/* iPhone Safari has no vibrate API, but toggling a hidden <input switch> plays the system "tick" (iOS 17.4+). Android uses vibrate. */
+const hapLbl = (() => { const l = document.createElement("label"); l.setAttribute("aria-hidden", "true"); l.style.cssText = "position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
+  const i = document.createElement("input"); i.type = "checkbox"; i.setAttribute("switch", ""); i.tabIndex = -1; l.appendChild(i); document.body.appendChild(l); return l; })();
+function haptic(kind) { try {
+  if (navigator.vibrate) { navigator.vibrate(kind === "err" ? [18, 50, 18] : kind === "ok" ? [12, 40, 24] : 9); return; }
+  hapLbl.click(); if (kind === "err" || kind === "ok") setTimeout(() => hapLbl.click(), 110);
+} catch (e) {} }
+/* light tick on every selection-style tap across the app */
+document.addEventListener("click", e => { if (hapLbl.contains(e.target)) return;
+  if (e.target.closest(".task,.meal,.tabbar a,#seg button,#gymBtn,.dbtn,.sugg button,.nav-back,.ob-back,.ob-skip,#welLogin,.swap,.eye")) haptic(); }, true);
+
 /* ---------- screens ---------- */
-const SCREENS = ["authScreen", "obScreen", "buildScreen", "appScreen"];
-function show(id) { SCREENS.forEach(s => { $(s).hidden = s !== id; }); $("tabbar").hidden = id !== "appScreen"; $("composer").hidden = true; window.scrollTo(0, 0); if (id === "appScreen") route(); }
+const SCREENS = ["welScreen", "authScreen", "obScreen", "buildScreen", "appScreen"];
+let curScr = null;
+function show(id, how) {
+  const next = $(id), prevId = curScr && curScr !== id ? curScr : null, prev = prevId ? $(prevId) : null;
+  SCREENS.forEach(s => { if (s !== id && s !== prevId) $(s).hidden = true; });
+  $("tabbar").hidden = id !== "appScreen"; $("composer").hidden = true;
+  const anim = how && !RM;
+  if (prev) { if (anim) { const y = window.scrollY; prev.classList.add("tx", how === -1 ? "s-outR" : how === "up" ? "s-out" : "s-outL"); prev.style.top = -y + "px";
+      setTimeout(() => { prev.hidden = true; prev.classList.remove("tx", "s-outR", "s-outL", "s-out"); prev.style.top = ""; }, 330); } else prev.hidden = true; }
+  next.hidden = false; curScr = id; window.scrollTo(0, 0);
+  next.classList.remove("stg", "s-inL", "s-inR", "s-inUp"); void next.offsetWidth; next.classList.add("stg");
+  if (anim) { const c = how === -1 ? "s-inL" : how === "up" ? "s-inUp" : "s-inR"; next.classList.add(c); setTimeout(() => next.classList.remove(c), 700); }
+  if (id === "appScreen") route();
+}
 
 /* ---------- splash ---------- */
 let seen = false; try { seen = !!sessionStorage.getItem("gu_spl"); sessionStorage.setItem("gu_spl", "1"); } catch (e) {}
@@ -96,104 +120,195 @@ async function boot() {
   let next;
   try {
     if (TH && !DEMO) {
-      const { data: vd, error: ve } = await sb.auth.verifyOtp({ token_hash: TH, type: TT || "recovery" });
+      const { error: ve } = await sb.auth.verifyOtp({ token_hash: TH, type: TT || "recovery" });
       history.replaceState(null, "", location.pathname);
-      if (ve) { await splashDone; showLogin(); document.body.classList.remove("booting"); toast("That link expired or was already used. Tap Forgot password to get a fresh one.", 1); return; }
+      if (ve) { await splashDone; showLogin(0, false); document.body.classList.remove("booting"); toast("That link expired or was already used. Tap Forgot password to get a fresh one.", 1); return; }
     }
     const { data: { session } } = await sb.auth.getSession();
     if (location.hash.includes("access_token") || location.hash.includes("error")) history.replaceState(null, "", location.pathname + location.search);
     if (session && (AUTHTYPE === "invite" || AUTHTYPE === "recovery")) { U = session.user; next = () => showSetPass(); }
-    else if (!session) next = () => showLogin();
+    else if (!session) next = () => showWelcome();
     else { U = session.user; await loadAll(); next = () => enter(); }
-  } catch (e) { next = () => { showLogin(); toast("Couldn't reach the server. Check your connection.", 1); }; }
+  } catch (e) { next = () => { showWelcome(); toast("Couldn't reach the server. Check your connection.", 1); }; }
   await splashDone;
   next();
   document.body.classList.remove("booting");
 }
-function enter() { if (!P || !P.plan) startOnboarding(P && P.answers); else { show("appScreen"); drawAll(); } }
+function enter(how) { if (!P || !P.plan) startOnboarding(P && P.answers, how || 1); else { show("appScreen", how); drawAll(); } }
+
+/* ---------- welcome ---------- */
+let carT = null, carI = 0, carHeld = false;
+function showWelcome(how) { show("welScreen", how); setSlide(0, true); clearInterval(carT); carHeld = false;
+  carT = setInterval(() => { if (!carHeld && !$("welScreen").hidden) setSlide((carI + 1) % 3); }, 5200); }
+function setSlide(i, jump) { const car = $("welCar"); carI = i;
+  car.scrollTo({ left: i * car.clientWidth, behavior: jump || RM ? "auto" : "smooth" }); markSlide(i); }
+function markSlide(i) { const sl = $("welCar").children;
+  [...sl].forEach((s, k) => { if (k === i && !s.classList.contains("on")) { s.classList.remove("on"); void s.offsetWidth; s.classList.add("on"); } else if (k !== i) s.classList.remove("on"); });
+  [...$("welDots").children].forEach((d, k) => d.classList.toggle("on", k === i)); }
+let scT; $("welCar").addEventListener("scroll", () => { clearTimeout(scT); scT = setTimeout(() => { const c = $("welCar"), i = Math.round(c.scrollLeft / c.clientWidth); if (i !== carI) { carI = i; markSlide(i); haptic(); } }, 90); }, { passive: true });
+["touchstart", "pointerdown"].forEach(ev => $("welCar").addEventListener(ev, () => { carHeld = true; }, { passive: true }));
+$("welStart").addEventListener("click", () => { haptic(); showLogin(1, true); });
+$("welLogin").addEventListener("click", () => showLogin(1, false));
 
 /* ---------- auth ---------- */
-function showLogin() { $("authLogin").hidden = false; $("authSet").hidden = true; show("authScreen"); }
-function showSetPass() { $("authLogin").hidden = true; $("authSet").hidden = false; show("authScreen"); }
 let SIGNUP = false;
-function setMode(up) { SIGNUP = up; $("authTitle").textContent = up ? "Start your glow up." : "Lock in."; $("authSub").textContent = up ? "Make an account. Your plan is built from your answers." : "Sign in to your plan.";
-  $("liBtn").textContent = up ? "Create account" : "Sign in"; $("liPass").autocomplete = up ? "new-password" : "current-password"; $("liPass").minLength = up ? 8 : 0;
-  $("forgotBtn").hidden = up; $("modeBtn").innerHTML = up ? "Have an account? <b>Sign in</b>" : "New here? <b>Create an account</b>"; }
+function showLogin(how, up) { setMode(!!up, true); $("authLogin").hidden = false; $("authSet").hidden = true; $("authBack").hidden = false; show("authScreen", how); }
+function showSetPass() { $("authLogin").hidden = true; $("authSet").hidden = false; $("authBack").hidden = true; show("authScreen", "up"); }
+function setMode(up, quiet) { SIGNUP = up;
+  $("authTitle").textContent = up ? "Create your account." : "Welcome back.";
+  $("authSub").textContent = up ? "Takes 10 seconds. Then we build your plan." : "Sign in to pick up where you left off.";
+  $("liLbl").textContent = up ? "Create account" : "Sign in";
+  $("liPass").autocomplete = up ? "new-password" : "current-password";
+  $("forgotBtn").parentElement.hidden = up; $("pwMeter").hidden = !up; meter();
+  $("modeBtn").innerHTML = up ? "Have an account? <b>Sign in</b>" : "New here? <b>Create an account</b>";
+  authErr("");
+  if (!quiet) { const a = $("authScreen"); a.classList.remove("stg"); void a.offsetWidth; a.classList.add("stg"); } }
+function authErr(msg, field) { $("liErr").textContent = msg || ""; ["flEmail", "flPass"].forEach(f => $(f).classList.toggle("bad", !!msg && f === field));
+  if (msg) { haptic("err"); const f = $("loginForm"); f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake"); } }
+function busy(b, on) { b.classList.toggle("busy", on); b.disabled = on; }
+function meter() { const p = $("liPass").value; let s = 0; if (p.length >= 8) s++; if (p.length >= 12) s++; if (/[A-Z]/.test(p) && /[a-z]/.test(p)) s++; if (/\d|[^\w]/.test(p)) s++; $("pwMeter").dataset.s = p ? Math.max(1, s) : 0; }
+$("liPass").addEventListener("input", () => { meter(); if ($("liErr").textContent) authErr(""); });
+$("liEmail").addEventListener("input", () => { if ($("liErr").textContent) authErr(""); });
+$("liEye").addEventListener("click", () => { const i = $("liPass"), sh = i.type === "password"; i.type = sh ? "text" : "password"; $("liEye").setAttribute("aria-label", sh ? "Hide password" : "Show password"); $("liEye").style.color = sh ? "var(--acc)" : ""; });
 $("modeBtn").addEventListener("click", () => setMode(!SIGNUP));
-$("loginForm").addEventListener("submit", async e => { e.preventDefault(); const b = $("liBtn"); b.disabled = true; b.textContent = SIGNUP ? "Creating…" : "Signing in…";
-  const creds = { email: $("liEmail").value.trim(), password: $("liPass").value };
-  const { data, error } = SIGNUP ? await sb.auth.signUp(creds) : await sb.auth.signInWithPassword(creds);
-  b.disabled = false; b.textContent = SIGNUP ? "Create account" : "Sign in";
-  if (error) { toast(/invalid login/i.test(error.message) ? "Wrong email or password." : /already registered|already exists/i.test(error.message) ? "That email already has an account. Sign in instead." : error.message, 1); return; }
+$("authBack").addEventListener("click", () => { document.activeElement && document.activeElement.blur(); showWelcome(-1); });
+$("loginForm").addEventListener("submit", async e => { e.preventDefault(); document.activeElement && document.activeElement.blur();
+  const email = $("liEmail").value.trim(), password = $("liPass").value;
+  if (!/^\S+@\S+\.\S+$/.test(email)) return authErr("Enter a valid email.", "flEmail");
+  if (!password) return authErr("Enter your password.", "flPass");
+  if (SIGNUP && password.length < 8) return authErr("Use at least 8 characters.", "flPass");
+  const b = $("liBtn"); busy(b, true); haptic();
+  const { data, error } = SIGNUP ? await sb.auth.signUp({ email, password }) : await sb.auth.signInWithPassword({ email, password });
+  busy(b, false);
+  if (error) return authErr(/invalid login/i.test(error.message) ? "Wrong email or password." : /already registered|already exists/i.test(error.message) ? "That email already has an account. Sign in instead." : /rate|seconds/i.test(error.message) ? "Too many tries. Wait a minute and try again." : error.message, /password/i.test(error.message) ? "flPass" : "flEmail");
   if (SIGNUP && !data.session) { toast("Check your email to confirm your account, then sign in."); setMode(false); return; }
-  if (SIGNUP) setMode(false);
-  U = data.user; $("liPass").value = ""; try { await loadAll(); } catch (err) { toast("Signed in, but couldn't load your data.", 1); } enter(); });
-$("forgotBtn").addEventListener("click", async () => { const em = $("liEmail").value.trim(); if (!em) { toast("Type your email above first, then tap Forgot password."); $("liEmail").focus(); return; }
+  haptic("ok");
+  U = data.user; $("liPass").value = ""; meter(); try { await loadAll(); } catch (err) { toast("Signed in, but couldn't load your data.", 1); } enter(1); });
+$("forgotBtn").addEventListener("click", async () => { const em = $("liEmail").value.trim(); if (!/^\S+@\S+\.\S+$/.test(em)) { authErr("Type your email first, then tap Forgot password.", "flEmail"); $("liEmail").focus(); return; }
   const b = $("forgotBtn"); b.disabled = true; b.textContent = "Sending…";
   const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname });
   b.disabled = false; b.textContent = "Forgot password?";
-  if (error) toast(/rate|limit|seconds/i.test(error.message) ? "Too many emails sent. Wait a bit and try again." : error.message, 1);
-  else toast("If that email has an account, a reset link is on the way. Check spam too."); });
-$("setForm").addEventListener("submit", async e => { e.preventDefault();
-  const { error } = await sb.auth.updateUser({ password: $("spPass").value });
-  if (error) { toast(error.message, 1); return; }
-  $("spPass").value = ""; toast("Password saved."); try { await loadAll(); } catch (err) {} enter(); });
-if (!DEMO) sb.auth.onAuthStateChange((ev, s) => { if (ev === "PASSWORD_RECOVERY") { U = s && s.user; showSetPass(); } if (ev === "SIGNED_OUT") { U = null; showLogin(); } });
+  if (error) authErr(/rate|limit|seconds/i.test(error.message) ? "Too many emails sent. Wait a bit and try again." : error.message);
+  else { haptic("ok"); toast("If that email has an account, a reset link is on the way. Check spam too."); } });
+$("setForm").addEventListener("submit", async e => { e.preventDefault(); const pw = $("spPass").value;
+  if (pw.length < 8) { $("spErr").textContent = "Use at least 8 characters."; haptic("err"); return; }
+  const b = $("spBtn"); busy(b, true); const { error } = await sb.auth.updateUser({ password: pw }); busy(b, false);
+  if (error) { $("spErr").textContent = error.message; haptic("err"); return; }
+  haptic("ok"); $("spPass").value = ""; toast("Password saved."); try { await loadAll(); } catch (err) {} enter(1); });
+if (!DEMO) sb.auth.onAuthStateChange((ev, s) => { if (ev === "PASSWORD_RECOVERY") { U = s && s.user; showSetPass(); } if (ev === "SIGNED_OUT") { U = null; showWelcome("up"); } });
 
 /* ---------- onboarding ---------- */
+const ICONS = {
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  body: '<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  gym: '<path d="M6 7v10M18 7v10M3 9.5v5M21 9.5v5M6 12h12"/>',
+  food: '<path d="M7 3v8a2 2 0 0 0 4 0V3M9 11v10M17 3c-2 2-2 6 0 8v10"/>',
+  drop: '<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>',
+  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/>',
+  moon: '<path d="M20 15A8 8 0 1 1 9 4a6.5 6.5 0 0 0 11 11z"/>',
+  hair: '<path d="M4 20c0-9 3.5-15 8-15s8 6 8 15M8 20c0-6 1.5-10 4-10s4 4 4 10"/>'
+};
 const GOALS = ["Build muscle", "Lose fat", "Clear skin", "Fade dark marks", "Fix my sleep", "Fix under-eyes", "Better hair", "Better style", "Whiter teeth", "Better posture", "More confidence"];
 const STEPS = [
-  { t: "What should we call you?", s: "Your plan is built only for you.", f: [{ k: "name", type: "text", ph: "First name", req: 1 }] },
-  { t: "The basics", s: "So the plan fits your body.", f: [{ k: "age", type: "number", label: "Age", req: 1 }, { k: "height", type: "text", label: "Height", ph: "5'10\"" }, { k: "weight", type: "number", label: "Weight (lb)" }, { k: "sex", type: "choice", label: "Sex", o: ["Male", "Female", "Prefer not to say"] }] },
-  { t: "What do you want to change?", s: "Pick everything that matters to you.", f: [{ k: "goals", type: "multi", o: GOALS, req: 1 }] },
-  { t: "Your day", s: "Your schedule gets built around this.", f: [{ k: "wake", type: "time", label: "Wake-up time you want" }, { k: "bed", type: "time", label: "Bedtime you want" }, { k: "schedule", type: "textarea", label: "Work, school, anything fixed", ph: "e.g. job shifts are random, classes Mon/Wed, I'm busy 6:30–9am" }] },
-  { t: "Training", f: [{ k: "train_where", type: "choice", label: "Where can you train?", o: ["Gym", "Home only", "Not training yet"] }, { k: "train_days", type: "choice", label: "Days per week", o: ["2", "3", "4", "5"] }, { k: "train_level", type: "choice", label: "Experience", o: ["New", "Some", "Experienced"] }] },
-  { t: "Food", f: [{ k: "cooking", type: "multi", label: "How you eat", o: ["I cook", "Family cooks", "Eat out a lot"] }, { k: "budget", type: "number", label: "Food budget per week ($)" }, { k: "appetite", type: "choice", label: "Appetite", o: ["Small", "Normal", "Big"] }, { k: "avoid", type: "text", label: "Foods you won't eat", ph: "e.g. tuna, pork, none" }] },
-  { t: "Skin", f: [{ k: "skin_type", type: "choice", label: "Skin type", o: ["Oily", "Dry", "Combination", "Normal", "Not sure"] }, { k: "skin", type: "multi", label: "Concerns", o: ["Acne", "Dark marks", "Scars / texture", "Redness", "Under-eye circles", "Puffy eyes", "Dryness", "None"] }, { k: "products", type: "textarea", label: "Products you already use", ph: "e.g. CeraVe cleanser, Beauty of Joseon SPF" }] },
-  { t: "Habits", s: "Be honest. This shapes your plan, nobody else sees it.", f: [{ k: "habits", type: "multi", o: ["Caffeine after noon", "Phone in bed", "Soda / sweets", "Late-night snacks", "Vape / nicotine", "Staying up late", "None of these"] }] },
-  { t: "Hair & style", f: [{ k: "hair", type: "choice", label: "Hair type", o: ["Straight", "Wavy", "Curly", "Coily", "Short / buzzed"] }, { k: "extras", type: "multi", label: "Also help me with", o: ["Teeth", "Scent", "Posture", "Wardrobe", "Looking good on camera"] }, { k: "notes", type: "textarea", label: "Anything else?", ph: "Optional" }] },
+  { ic: "user", sec: "About you", t: "First, what should we call you?", s: "Your plan is built only for you.", f: [{ k: "name", type: "text", ph: "First name", req: 1, big: 1 }] },
+  { ic: "user", sec: "About you", t: "How old are you?", s: "Plans are different for teens and adults.", f: [{ k: "age", type: "number", ph: "Age", req: 1, big: 1 }] },
+  { ic: "body", sec: "About you", t: "Tell us about your body.", s: "Optional, but it makes your food targets accurate.", f: [{ k: "sex", type: "choice", label: "Sex", o: ["Male", "Female", "Prefer not to say"], wide: 1 }, { k: "height", type: "text", label: "Height", ph: "5'10\"", half: 1 }, { k: "weight", type: "number", label: "Weight (lb)", half: 1 }] },
+  { ic: "target", sec: "Your goals", t: "What do you want to change?", s: "Pick everything that matters to you.", f: [{ k: "goals", type: "multi", o: GOALS, req: 1 }] },
+  { ic: "clock", sec: "Your day", t: "Set your sleep window.", s: "Your whole schedule gets built around this.", f: [{ k: "wake", type: "time", label: "Wake up", half: 1 }, { k: "bed", type: "time", label: "Lights out", half: 1 }] },
+  { ic: "cal", sec: "Your day", t: "Anything fixed in your week?", s: "Work, school, shifts. Optional.", f: [{ k: "schedule", type: "textarea", ph: "e.g. work 9 to 5, classes Mon/Wed, shifts change weekly" }] },
+  { ic: "gym", sec: "Training", t: "Where can you train?", f: [{ k: "train_where", type: "choice", o: ["Gym", "Home only", "Not training yet"] }] },
+  { ic: "gym", sec: "Training", t: "How many days a week?", s: "Be realistic. Consistency beats volume.", f: [{ k: "train_days", type: "choice", o: ["2", "3", "4", "5"] }], when: a => a.train_where !== "Not training yet" },
+  { ic: "gym", sec: "Training", t: "Your training experience?", f: [{ k: "train_level", type: "choice", o: ["New", "Some", "Experienced"] }], when: a => a.train_where !== "Not training yet" },
+  { ic: "food", sec: "Food", t: "How do you usually eat?", f: [{ k: "cooking", type: "multi", o: ["I cook", "Family cooks", "Eat out a lot"] }, { k: "appetite", type: "choice", label: "Appetite", o: ["Small", "Normal", "Big"], wide: 1 }] },
+  { ic: "food", sec: "Food", t: "Any foods to avoid?", s: "Optional. Allergies, dislikes, budget.", f: [{ k: "avoid", type: "text", label: "Won't eat", ph: "e.g. seafood, pork, none" }, { k: "budget", type: "number", label: "Food budget per week ($)" }] },
+  { ic: "drop", sec: "Skin", t: "What's your skin type?", f: [{ k: "skin_type", type: "choice", o: ["Oily", "Dry", "Combination", "Normal", "Not sure"] }] },
+  { ic: "drop", sec: "Skin", t: "Any skin concerns?", f: [{ k: "skin", type: "multi", o: ["Acne", "Dark marks", "Scars / texture", "Redness", "Under-eye circles", "Puffy eyes", "Dryness", "None"] }, { k: "products", type: "textarea", label: "Products you already use (optional)", ph: "e.g. a cleanser, moisturizer, sunscreen" }] },
+  { ic: "moon", sec: "Habits", t: "Any habits holding you back?", s: "Be honest. Nobody else sees this.", f: [{ k: "habits", type: "multi", o: ["Caffeine after noon", "Phone in bed", "Soda / sweets", "Late-night snacks", "Vape / nicotine", "Staying up late", "None of these"] }] },
+  { ic: "hair", sec: "Style", t: "Your hair type?", f: [{ k: "hair", type: "choice", o: ["Straight", "Wavy", "Curly", "Coily", "Short / buzzed"] }] },
+  { ic: "spark", sec: "Style", t: "Want help with anything else?", s: "Optional extras for your plan.", f: [{ k: "extras", type: "multi", o: ["Teeth", "Scent", "Posture", "Wardrobe", "Looking good on camera"] }, { k: "notes", type: "textarea", label: "Anything else we should know?", ph: "Optional" }] },
 ];
-let ob = { i: 0, a: {}, dir: 1 };
-function startOnboarding(prev) { ob = { i: 0, a: Object.assign({}, prev || {}), dir: 1 }; show("obScreen"); drawStep(); }
-function drawStep() {
-  const st = STEPS[ob.i], a = ob.a;
-  $("obBar").style.width = ((ob.i + 1) / STEPS.length * 100) + "%";
-  $("obCount").textContent = (ob.i + 1) + "/" + STEPS.length;
-  $("obBack").style.visibility = ob.i ? "visible" : (P && P.plan ? "visible" : "hidden");
-  $("obNext").textContent = ob.i === STEPS.length - 1 ? "Build my plan" : "Continue";
+let ob = { i: 0, a: {} };
+const live = () => STEPS.filter(st => !st.when || st.when(ob.a));
+const isAuto = st => st.f.length === 1 && st.f[0].type === "choice";
+const isOpt = st => !st.f.some(f => f.req) && !isAuto(st);
+function startOnboarding(prev, how) { ob = { i: 0, a: Object.assign({}, prev || {}) }; show("obScreen", how); drawStep(0); }
+function drawStep(dir) {
+  const L = live(), st = L[ob.i], a = ob.a, n = L.length;
+  $("obBar").style.width = ((ob.i + 1) / n * 100) + "%";
+  $("obBack").style.visibility = ob.i || (P && P.plan) ? "visible" : "hidden";
+  $("obSkip").style.visibility = isOpt(st) && ob.i < n - 1 ? "visible" : "hidden";
+  $("obFoot").classList.toggle("gone", isAuto(st));
+  $("obNext").querySelector(".bl").textContent = ob.i === n - 1 ? "Build my plan" : "Continue";
+  let d = 0.28; const nd = () => (d += 0.04).toFixed(2) + "s";
   const fld = f => {
     const lab = f.label ? `<span>${esc(f.label)}</span>` : "";
-    if (f.type === "choice" || f.type === "multi") return `<div class="field">${lab}<div class="opts" data-k="${f.k}" data-type="${f.type}">${f.o.map(o => { const on = f.type === "multi" ? (a[f.k] || []).includes(o) : a[f.k] === o; return `<button type="button" class="opt${on ? " on" : ""}" data-v="${esc(o)}" aria-pressed="${on}">${esc(o)}</button>`; }).join("")}</div></div>`;
-    if (f.type === "textarea") return `<label class="field">${lab}<textarea data-k="${f.k}" placeholder="${esc(f.ph || "")}">${esc(a[f.k] || "")}</textarea></label>`;
-    return `<label class="field">${lab}<input data-k="${f.k}" type="${f.type === "number" ? "number" : f.type === "time" ? "time" : "text"}" ${f.type === "number" ? 'inputmode="decimal"' : ""} placeholder="${esc(f.ph || "")}" value="${esc(a[f.k] || "")}"></label>`;
+    if (f.type === "choice" || f.type === "multi") {
+      const short = f.o.every(o => o.length <= 2), cls = short ? "nums" : f.type === "multi" && f.o.length > 4 ? "grid" : "list";
+      return `<div class="field" style="animation-delay:${nd()}">${lab}<div class="opts ${cls}" data-k="${f.k}" data-type="${f.type}">${f.o.map(o => { const on = f.type === "multi" ? (a[f.k] || []).includes(o) : a[f.k] === o;
+        return `<button type="button" class="opt${on ? " on" : ""}" style="animation-delay:${nd()}" data-v="${esc(o)}" aria-pressed="${on}"><span>${esc(o)}</span><span class="ck"><svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.4 2.4 4.6-4.8"/></svg></span></button>`; }).join("")}</div></div>`; }
+    const ent = f.type === "textarea" ? "" : ' enterkeyhint="next"';
+    if (f.type === "textarea") return `<label class="field" style="animation-delay:${nd()}">${lab}<textarea data-k="${f.k}" placeholder="${esc(f.ph || "")}">${esc(a[f.k] || "")}</textarea></label>`;
+    return `<label class="field" style="animation-delay:${nd()}">${lab}<input data-k="${f.k}"${ent} class="${f.big ? "huge" : ""}" type="${f.type === "number" ? "number" : f.type === "time" ? "time" : "text"}" ${f.type === "number" ? 'inputmode="numeric"' : ""} ${f.k === "name" ? 'autocomplete="given-name" autocapitalize="words"' : ""} placeholder="${esc(f.ph || "")}" value="${esc(a[f.k] || "")}"></label>`;
   };
-  const el = $("obStep");
-  el.innerHTML = `<div class="ob-step ${ob.dir > 0 ? "enter" : "back"}"><h1>${esc(st.t)}</h1>${st.s ? `<p class="mute">${esc(st.s)}</p>` : ""}${st.f.map(fld).join("")}</div>`;
+  let body = "", half = [];
+  const flush = () => { if (half.length) { body += `<div class="row2">${half.join("")}</div>`; half = []; } };
+  st.f.forEach(f => { if (f.half) half.push(fld(f)); else { flush(); body += fld(f); } }); flush();
+  const words = st.t.split(" ").map((w, k) => `<span class="w" style="animation-delay:${(0.06 + k * 0.045).toFixed(2)}s">${esc(w)}</span>`).join(" ");
+  const el = document.createElement("div");
+  el.className = "ob-step" + (dir ? dir > 0 ? " enR" : " enL" : "");
+  el.innerHTML = `<div class="ob-ic"><svg viewBox="0 0 24 24">${ICONS[st.ic] || ICONS.spark}</svg></div><p class="eyebrow">${esc(st.sec || "")}</p><h1>${words}</h1>${st.s ? `<p class="lead">${esc(st.s)}</p>` : ""}${body}`;
+  const stage = $("obStep"), old = [...stage.children];
+  old.forEach(o => { if (dir && !RM) { o.className = "ob-step " + (dir > 0 ? "lvL" : "lvR"); setTimeout(() => o.remove(), 320); } else o.remove(); });
+  stage.appendChild(el); window.scrollTo(0, 0); valid();
 }
+function readStep() { const cur = $("obStep").lastElementChild; if (!cur) return; cur.querySelectorAll("input[data-k],textarea[data-k]").forEach(el => { ob.a[el.dataset.k] = el.value.trim(); }); }
+function missing() { const st = live()[ob.i]; return st.f.find(f => f.req && (!ob.a[f.k] || (Array.isArray(ob.a[f.k]) && !ob.a[f.k].length))); }
+function valid() { readStep(); $("obNext").disabled = !!missing(); }
+$("obStep").addEventListener("input", valid);
+$("obStep").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); e.target.blur(); if (!$("obNext").disabled) $("obNext").click(); } });
 $("obStep").addEventListener("click", e => { const b = e.target.closest(".opt"); if (!b) return; const box = b.parentElement, k = box.dataset.k, v = b.dataset.v;
   if (box.dataset.type === "multi") { let arr = ob.a[k] || []; arr = arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
     if (v.startsWith("None")) arr = arr.includes(v) ? [v] : []; else arr = arr.filter(x => !x.startsWith("None")); ob.a[k] = arr; }
   else ob.a[k] = v;
-  box.querySelectorAll(".opt").forEach(o => { const on = box.dataset.type === "multi" ? (ob.a[k] || []).includes(o.dataset.v) : ob.a[k] === o.dataset.v; o.classList.toggle("on", on); o.setAttribute("aria-pressed", on); }); });
-function readStep() { $("obStep").querySelectorAll("[data-k]").forEach(el => { if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") ob.a[el.dataset.k] = el.value.trim(); }); }
-$("obNext").addEventListener("click", () => { readStep(); const st = STEPS[ob.i];
-  const miss = st.f.find(f => f.req && (!ob.a[f.k] || (Array.isArray(ob.a[f.k]) && !ob.a[f.k].length)));
-  if (miss) { toast(miss.type === "multi" ? "Pick at least one." : "Fill this in to continue."); return; }
-  if (ob.i < STEPS.length - 1) { ob.i++; ob.dir = 1; drawStep(); window.scrollTo(0, 0); } else buildPlan(); });
-$("obBack").addEventListener("click", () => { readStep(); if (ob.i) { ob.i--; ob.dir = -1; drawStep(); } else if (P && P.plan) { show("appScreen"); drawAll(); } });
+  haptic(); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
+  box.querySelectorAll(".opt").forEach(o => { const on = box.dataset.type === "multi" ? (ob.a[k] || []).includes(o.dataset.v) : ob.a[k] === o.dataset.v; o.classList.toggle("on", on); o.setAttribute("aria-pressed", on); });
+  valid();
+  if (isAuto(live()[ob.i])) { const at = ob.i; setTimeout(() => { if (ob.i === at && !$("obScreen").hidden) advance(); }, RM ? 60 : 380); } });
+function advance() { readStep(); const L = live();
+  if (missing()) { haptic("err"); toast("Fill this in to continue."); return; }
+  if (ob.i < L.length - 1) { ob.i++; drawStep(1); } else buildPlan(); }
+$("obNext").addEventListener("click", () => { haptic(); advance(); });
+$("obSkip").addEventListener("click", () => { readStep(); if (ob.i < live().length - 1) { ob.i++; drawStep(1); } });
+$("obBack").addEventListener("click", () => { readStep(); if (ob.i) { ob.i--; drawStep(-1); } else if (P && P.plan) { show("appScreen", -1); drawAll(); } });
 
-const BUILD_MSGS = ["Reading your answers…", "Planning your sleep…", "Building your training…", "Picking your meals…", "Choosing your skincare…", "Putting it together…"];
+/* ---------- plan building ---------- */
 async function buildPlan() {
-  show("buildScreen"); let m = 0; $("buildMsg").textContent = BUILD_MSGS[0];
-  const iv = setInterval(() => { m = Math.min(m + 1, BUILD_MSGS.length - 1); const el = $("buildMsg"); el.style.opacity = 0; setTimeout(() => { el.textContent = BUILD_MSGS[m]; el.style.opacity = 1; }, 250); }, 3500);
+  document.activeElement && document.activeElement.blur();
+  const scr = $("buildScreen"); scr.classList.remove("ready");
+  $("bTitle").textContent = "Building your plan"; $("bSub").textContent = "This takes about 30 seconds."; $("bGo").hidden = true; $("bSteps").hidden = false;
+  const lis = [...$("bSteps").children]; lis.forEach(li => li.className = "");
+  show("buildScreen", "up");
+  let pct = 0, k = 0; const ring = $("bRing"), setP = v => { pct = v; ring.style.strokeDashoffset = 534 * (1 - v / 100); $("bPct").textContent = Math.round(v) + "%"; };
+  setP(0); lis[0].className = "act";
+  const pi = setInterval(() => setP(pct + (92 - pct) * 0.045), 250);
+  const si = setInterval(() => { if (k < lis.length - 1) { lis[k].className = "ok"; k++; lis[k].className = "act"; } }, 5000);
+  let failed = null;
   try { const r = await ai("plan", { answers: ob.a }); P = Object.assign({}, P, { id: U.id, name: ob.a.name, answers: ob.a, plan: r.plan }); }
-  catch (e) {
-    toast("AI couldn't build your plan (" + e.message + "). Using a starter plan; try Rebuild later.", 1);
+  catch (e) { failed = e;
     P = Object.assign({}, P, { id: U.id, name: ob.a.name, answers: ob.a, plan: FALLBACK });
-    await sb.from("profiles").upsert({ id: U.id, name: ob.a.name, answers: ob.a, plan: FALLBACK, updated_at: new Date().toISOString() });
-  }
-  clearInterval(iv); cache(); show("appScreen"); drawAll(); confetti();
+    await sb.from("profiles").upsert({ id: U.id, name: ob.a.name, answers: ob.a, plan: FALLBACK, updated_at: new Date().toISOString() }); }
+  clearInterval(pi); clearInterval(si); cache();
+  for (; k < lis.length; k++) { lis[k].className = "ok"; await wait(RM ? 0 : 160); }
+  setP(100); await wait(RM ? 0 : 500);
+  scr.classList.add("ready");
+  $("bTitle").textContent = "Your plan is ready" + (ob.a.name ? ", " + ob.a.name + "." : ".");
+  $("bSub").textContent = failed ? "The AI was busy, so you got a starter plan. Rebuild it later from your account." : "Built around your goals, your schedule and your body.";
+  await wait(RM ? 0 : 450); $("bSteps").hidden = true; $("bGo").hidden = false;
 }
+$("bGo").addEventListener("click", () => { haptic("ok"); show("appScreen", "up"); drawAll(); setTimeout(confetti, 250); });
 
 /* ---------- routing ---------- */
 const VIEWS = ["today", "plan", "coach", "products", "progress"];
@@ -324,7 +439,7 @@ $("menu").addEventListener("click", e => { const b = e.target.closest(".meal"); 
 $("mReset").addEventListener("click", () => { const r = D[today] = D[today] || {}; r.meals = []; saveDay(today); drawMenu(); });
 
 /* ---------- coach ---------- */
-const SUGG = ["What should I eat before the gym?", "Why are my under-eyes dark?", "Check my routine", "How do I fix my posture?"];
+const SUGG = ["What should I eat before the gym?", "How do I sleep better?", "Check my routine", "How do I fix my posture?"];
 function bubble(role, text) { return `<div class="msg ${role === "user" ? "u" : "a"}">${esc(text)}</div>`; }
 function drawThread() { const t = $("thread");
   t.innerHTML = CH.length ? CH.map(m => bubble(m.role, m.content)).join("") : `<div class="card"><b>Ask me anything about your plan.</b><p class="mute small">I know your goals, schedule and routine.</p><div class="sugg">${SUGG.map(s => `<button type="button">${esc(s)}</button>`).join("")}</div></div>`; }
@@ -433,7 +548,7 @@ $("meBtn").addEventListener("click", () => openSheet(`<h3>${esc((P && P.name) ||
   <button class="btn ghost" type="button" id="rebuild" style="margin:8px 0">Rebuild my plan</button><p class="mute small">Answer the questions again and the AI writes a new plan. Your history stays.</p>
   <button class="btn ghost" type="button" id="signout" style="margin:14px 0 6px">Sign out</button><p class="mute small" style="text-align:center">Version ${esc(window.BUILD)}</p>`));
 document.addEventListener("click", async e => { if (e.target.id === "rebuild") { closeSheet(); startOnboarding(P && P.answers); }
-  if (e.target.id === "signout") { closeSheet(); await sb.auth.signOut(); try { localStorage.removeItem(cacheKey()); } catch (er) {} U = null; P = null; D = {}; W = []; PR = []; CH = []; CI = []; showLogin(); } });
+  if (e.target.id === "signout") { closeSheet(); await sb.auth.signOut(); try { localStorage.removeItem(cacheKey()); } catch (er) {} U = null; P = null; D = {}; W = []; PR = []; CH = []; CI = []; showWelcome("up"); } });
 
 function drawAll() { today = dkey(nowDay()); sel = today; drawHead(); drawList(); drawRing(true); drawNow(); drawPlan(); drawThread(); drawProducts(); drawCI(); drawW();
   $("timeline").innerHTML = (plan().timeline || []).map(r => `<div class="row"><b>${esc(r.when)}</b><span>${esc(r.what)}</span></div>`).join(""); }
@@ -473,7 +588,7 @@ function makeDemo() {
         else { let r = rows().filter(x => f.every(g => g(x))); if (ord) r = r.slice().sort((a, b) => (a[ord[0]] > b[ord[0]] ? 1 : -1) * ord[1]); if (lim) r = r.slice(0, lim); out = { data: single ? (r[0] || null) : r, error: null }; }
         return Promise.resolve(out).then(res); } };
     return api; }
-  return { from: q, auth: { getSession: async () => ({ data: { session: { user } } }), signInWithPassword: async () => ({ data: { user }, error: null }), signUp: async () => ({ data: { user, session: { user } }, error: null }), signOut: async () => {}, updateUser: async () => ({ error: null }), resetPasswordForEmail: async () => ({ error: null }), onAuthStateChange() {} }, storage: { from: () => ({ upload: async () => ({ error: null }) }) }, _db: db, _save: save };
+  return { from: q, auth: { getSession: async () => ({ data: { session: store.get("gu_demo_in", 0) ? { user } : null } }), signInWithPassword: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user }, error: null }; }, signUp: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user, session: { user } }, error: null }; }, signOut: async () => { store.set("gu_demo_in", 0); }, updateUser: async () => ({ error: null }), resetPasswordForEmail: async () => ({ error: null }), onAuthStateChange() {} }, storage: { from: () => ({ upload: async () => ({ error: null }) }) }, _db: db, _save: save };
 }
 async function demoAI(action, p) { await wait(1200);
   if (action === "plan") { const pl = Object.assign({}, FALLBACK, { summary: "Demo plan for " + (p.answers.name || "you") + "." }); sb.from("profiles").upsert({ id: U.id, name: p.answers.name, answers: p.answers, plan: pl }); return { plan: pl }; }

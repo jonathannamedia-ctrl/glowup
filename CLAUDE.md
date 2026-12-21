@@ -10,3 +10,7 @@
 - EVERY push: run `./bump.sh` (sets window.BUILD, the ?v= on config.js/app.js, and version.txt to one new number). The app compares them on open and reloads itself; skip this and phones keep the old copy.
 - Demo mode for testing without a backend: open with `?demo` (fake Supabase in localStorage, canned AI replies).
 - The user is on iPhone, installed as a Home Screen web app. Test layout at 390x844 and check animations work in Safari (prefer CSS animations over the Web Animations API).
+- Pre-app flow (v2.1): welScreen (intro carousel) → authScreen (sign in / create account, floating labels) → obScreen (one question per screen, single-choice steps auto-advance, `sec` = section label) → buildScreen (progress ring + checklist, then "Let's go") → appScreen. `show(id, how)` animates: 1 = push, -1 = back, "up" = rise.
+- Haptics: `haptic(kind)` toggles a hidden `<input switch>` (iOS 17.4+ Safari tick) or uses navigator.vibrate on Android. A capture click listener adds a light tick to selection taps.
+- Keyframe names must be unique in index.html (an old `pop` clashed once); new ones use popIn/stIn/inR/inL/outL/outR.
+- Demo mode starts signed out; any email/password signs in.
