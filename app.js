@@ -18,15 +18,17 @@ let tt;
 function toast(msg, bad) { const t = $("toast"); t.textContent = msg; t.classList.toggle("bad", !!bad); t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), 3200); }
 
 /* ---------- auto update ---------- */
+const QP = new URLSearchParams(location.search), TH = QP.get("token_hash"), TT = QP.get("type");
+const AUTHLINK = !!TH || /access_token|error/.test(location.hash);
 const upd = DEMO ? Promise.resolve() : fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(v => {
-  v = v.trim(); if (v && v !== window.BUILD && window.BUILD !== "0") { try { sessionStorage.removeItem("gu_spl"); } catch (e) {} location.replace(location.pathname + "?v=" + v + location.hash); }
+  v = v.trim(); if (!AUTHLINK && v && v !== window.BUILD && window.BUILD !== "0") { try { sessionStorage.removeItem("gu_spl"); } catch (e) {} location.replace(location.pathname + "?v=" + v + location.hash); }
 }).catch(() => {});
 addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") return;
   if (dkey(nowDay()) !== today) location.reload();
   if (!DEMO) fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.text()).then(v => { v = v.trim(); if (v && v !== window.BUILD && window.BUILD !== "0") location.replace(location.pathname + "?v=" + v + location.hash); }).catch(() => {}); });
 
 /* ---------- supabase (or demo) ---------- */
-const AUTHTYPE = (location.hash.match(/type=(invite|recovery|signup)/) || [])[1] || null;
+const AUTHTYPE = (TH && TT) || (location.hash.match(/type=(invite|recovery|signup)/) || [])[1] || null;
 const sb = DEMO ? makeDemo() : window.supabase.createClient(window.GU_CONFIG.url, window.GU_CONFIG.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "gu_auth" } });
 
 async function ai(action, payload) {
@@ -93,6 +95,11 @@ async function boot() {
   const splashDone = splash();
   let next;
   try {
+    if (TH && !DEMO) {
+      const { data: vd, error: ve } = await sb.auth.verifyOtp({ token_hash: TH, type: TT || "recovery" });
+      history.replaceState(null, "", location.pathname);
+      if (ve) { await splashDone; showLogin(); document.body.classList.remove("booting"); toast("That link expired or was already used. Tap Forgot password to get a fresh one.", 1); return; }
+    }
     const { data: { session } } = await sb.auth.getSession();
     if (location.hash.includes("access_token") || location.hash.includes("error")) history.replaceState(null, "", location.pathname + location.search);
     if (session && (AUTHTYPE === "invite" || AUTHTYPE === "recovery")) { U = session.user; next = () => showSetPass(); }
