@@ -40,23 +40,32 @@ ul,ol{padding-left:20px;margin:6px 0}li{margin:5px 0}
 #splash svg{width:120px;height:120px;transform:rotate(-90deg)}
 #splash circle{fill:none;stroke-width:10}
 #splash .t{font:700 22px Sora,sans-serif;letter-spacing:.32em;color:var(--ink);display:flex}
-#splash .t span{display:inline-block;opacity:0}
+#splash .t span{display:inline-block;opacity:0;animation:letter .55s cubic-bezier(.2,.8,.2,1) forwards}
+#spR{animation:draw 1s cubic-bezier(.6,0,.2,1) .1s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes letter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+#splash.out{animation:spout .45s ease-in forwards}
+@keyframes spout{to{opacity:0;transform:scale(1.08)}}
+@media (prefers-reduced-motion:reduce){#spR{animation:none;stroke-dashoffset:0}#splash .t span{animation:none;opacity:1}#splash.out{animation:fade .3s forwards}@keyframes fade{to{opacity:0}}}
 .spark{position:fixed;width:7px;height:7px;border-radius:50%;background:var(--acc);pointer-events:none;z-index:40}
 .conf{position:fixed;top:-12px;width:8px;height:14px;border-radius:2px;pointer-events:none;z-index:45}
 .tabbar .pill{position:absolute;top:6px;bottom:6px;left:6px;border-radius:18px;background:var(--card2);transition:transform .45s cubic-bezier(.3,1.3,.4,1),width .3s;z-index:-1}
 </style>
-<div id="splash" aria-hidden="true"><div class="sw"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" stroke="#1c1c20"/><circle id="spR" cx="60" cy="60" r="50" stroke="url(#g2)" stroke-linecap="round" stroke-dasharray="314.2" stroke-dashoffset="314.2"/><defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9d3ff"/><stop offset="1" stop-color="#6f86ff"/></linearGradient></defs></svg><div class="t" id="spT"></div></div></div>
+<div id="splash" aria-hidden="true"><div class="sw"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" stroke="#26262b"/><circle id="spR" cx="60" cy="60" r="50" stroke="url(#g2)" stroke-linecap="round" stroke-dasharray="314.2" stroke-dashoffset="314.2"/><defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9d3ff"/><stop offset="1" stop-color="#6f86ff"/></linearGradient></defs></svg><div class="t" id="spT"></div></div></div>
 <div class="app">
 
 <style>
-.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.top{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .kicker{color:var(--mute);font-size:14px}
-.hello{font:700 clamp(28px,7vw,40px) Sora,sans-serif;margin:2px 0 0}
+.hello{font:700 clamp(26px,7vw,36px) Sora,sans-serif;margin:0;line-height:1.1}
+.streakchip{gap:8px;margin-top:6px}
+.streakchip .flame{width:9px;height:9px;border-radius:50%;background:var(--hot);box-shadow:0 0 10px var(--hot);flex:none;animation:flick 2s ease-in-out infinite}
+@keyframes flick{50%{box-shadow:0 0 16px var(--hot);transform:scale(1.15)}}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--card2);border:1px solid var(--line);border-radius:99px;padding:8px 12px;font-size:14px;white-space:nowrap}
 .chip b{font-family:Sora,sans-serif}
-.flame{color:var(--hot)}
+
 .ringwrap{display:grid;place-items:center;margin:18px 0 6px;position:relative;isolation:isolate}
-.aura{position:absolute;width:min(90vw,340px);aspect-ratio:1;z-index:-1;filter:blur(38px);opacity:.55;pointer-events:none}
+.aura{position:absolute;width:min(96vw,360px);aspect-ratio:1;z-index:-1;filter:blur(40px);opacity:.45;pointer-events:none}
 .aura i{position:absolute;border-radius:50%;width:55%;height:55%}
 .aura i:nth-child(1){background:#6f86ff;left:5%;top:10%;animation:drift1 9s ease-in-out infinite alternate}
 .aura i:nth-child(2){background:#c9d3ff;right:5%;top:25%;opacity:.6;animation:drift2 11s ease-in-out infinite alternate}
@@ -70,6 +79,7 @@ ul,ol{padding-left:20px;margin:6px 0}li{margin:5px 0}
 .ring{width:min(72vw,270px);height:auto;transform:rotate(-90deg)}
 .ring circle{fill:none;stroke-width:14}
 .ring .bg{stroke:var(--card2)}
+.ring .hole{fill:var(--bg);stroke:none}
 .ring .fg{stroke:url(#g);stroke-linecap:round;transition:stroke-dashoffset 1s var(--ease)}
 .rc{position:absolute;text-align:center}
 .rc b{display:block;font:700 54px Sora,sans-serif;line-height:1}
@@ -103,8 +113,9 @@ ul,ol{padding-left:20px;margin:6px 0}li{margin:5px 0}
 </style>
 <section class="view" id="v-today" aria-label="Today">
   <div class="top">
-    <div><div class="kicker" id="dateLbl">Today</div><div class="hello" id="hello">Lock in.</div></div>
-    <span class="chip"><span class="flame">●</span><b id="streak">0</b> day streak</span>
+    <div class="kicker" id="dateLbl">Today</div>
+    <div class="hello" id="hello">Lock in.</div>
+    <span class="chip streakchip"><i class="flame" aria-hidden="true"></i><b id="streak">0</b><span>day streak</span></span>
   </div>
   <div class="dnav">
     <button type="button" class="dbtn" id="dPrev" aria-label="Previous day"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -114,7 +125,7 @@ ul,ol{padding-left:20px;margin:6px 0}li{margin:5px 0}
   <button type="button" class="chip backtoday" id="backToday" hidden>Back to today</button>
   <div class="ringwrap" id="ringwrap">
     <div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
-    <svg class="ring" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9d3ff"/><stop offset="1" stop-color="#6f86ff"/></linearGradient></defs><circle class="bg" cx="100" cy="100" r="86"/><circle class="fg" id="ringfg" cx="100" cy="100" r="86" stroke-dasharray="540.4" stroke-dashoffset="540.4"/></svg>
+    <svg class="ring" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9d3ff"/><stop offset="1" stop-color="#6f86ff"/></linearGradient></defs><circle class="hole" cx="100" cy="100" r="79"/><circle class="bg" cx="100" cy="100" r="86"/><circle class="fg" id="ringfg" cx="100" cy="100" r="86" stroke-dasharray="540.4" stroke-dashoffset="540.4"/></svg>
     <div class="rc"><b id="pct">0%</b><span id="cnt">0 of 13</span></div>
   </div>
   <div class="lockbar" id="lockbar">LOCKED IN</div>
@@ -513,14 +524,11 @@ document.addEventListener('click',e=>{const sm=e.target.closest('details.acc>sum
  if(d.open){const h=b.offsetHeight,an=A(b,[{height:h+'px',opacity:1},{height:'0px',opacity:0}],{duration:260,easing:'ease-in'});if(an)an.onfinish=()=>{d.open=false};else d.open=false}
  else{d.open=true;const h=b.offsetHeight;A(b,[{height:'0px',opacity:0},{height:h+'px',opacity:1}],{duration:380,easing:'cubic-bezier(.2,.8,.2,1)'});
   [...b.children].forEach((c,k)=>A(c,[{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:400,delay:80+k*50,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'}))}});
-function splash(){const sp=$('splash');if(!sp)return;setTimeout(()=>{if(sp.isConnected){sp.remove();route()}},2600);if(typeof sp.animate!=='function'){sp.remove();return}
- $('spT').innerHTML='GLOW UP'.split('').map(c=>`<span>${c===' '?'&nbsp;':c}</span>`).join('');
- const r=$('spR');
- if(RM){A(sp,[{opacity:1},{opacity:0}],{duration:500,delay:300,fill:'forwards'});setTimeout(()=>sp.remove(),900);[...$('spT').children].forEach(x=>x.style.opacity=1);return}
- r.animate([{strokeDashoffset:314.2},{strokeDashoffset:0}],{duration:900,easing:'cubic-bezier(.6,0,.2,1)',fill:'forwards'});
- [...$('spT').children].forEach((x,k)=>x.animate([{opacity:0,transform:'translateY(12px)',filter:'blur(6px)'},{opacity:1,transform:'none',filter:'blur(0)'}],{duration:500,delay:250+k*55,easing:'cubic-bezier(.2,.8,.2,1)',fill:'forwards'}));
- sp.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(1.08)'}],{duration:450,delay:1250,easing:'ease-in',fill:'forwards'}).onfinish=()=>sp.remove();
- setTimeout(route,1250)}
+function splash(){const sp=$('splash');if(!sp)return;
+ $('spT').innerHTML='GLOW UP'.split('').map((c,k)=>`<span style="animation-delay:${0.3+k*0.06}s">${c===' '?'&nbsp;':c}</span>`).join('');
+ const T=RM?500:1500;
+ setTimeout(()=>{sp.classList.add('out');route()},T);
+ setTimeout(()=>sp.remove(),T+500)}
 
 draw(false);
 let seen=false;try{seen=!!sessionStorage.getItem('gu_spl')}catch(e){}
