@@ -11,11 +11,11 @@
 <link rel="apple-touch-icon" id="lnkTouch" href="apple-touch-icon.png">
 <link rel="icon" id="lnkFav" href="icon-192.png">
 <link rel="manifest" id="lnkMan" href="manifest.json">
-<script>(function(){try{var v=localStorage.getItem("gu_icon")||"lime";if(v==="auto")v=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";if(v!=="lime"){document.getElementById("lnkTouch").href="icons/"+v+"-180.png";document.getElementById("lnkFav").href="icons/"+v+"-192.png";document.getElementById("lnkMan").href="manifest-"+v+".json"}}catch(e){}})()</script>
+<script>(function(){try{var q=new URLSearchParams(location.search).get("icon");if(q&&/^(lime|dark|light|mono|auto)$/.test(q))localStorage.setItem("gu_icon",q);var v=localStorage.getItem("gu_icon")||"lime";if(v==="auto")v=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";if(v!=="lime"){document.getElementById("lnkTouch").href="icons/"+v+"-180.png";document.getElementById("lnkFav").href="icons/"+v+"-192.png";document.getElementById("lnkMan").href="manifest-"+v+".json"}}catch(e){}})()</script>
 <title>Wakora Lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<script>window.BUILD="1797881793";</script>
+<script>window.BUILD="1797882004";</script>
 <style>
 :root{color-scheme:dark;--bg:#0c0d0c;--card:#141614;--card2:#1b1e1a;--line:#262a24;--ink:#f1f3ec;--mute:#8d8c88;--acc:#c6f432;--acc2:#ddff7a;--hot:#ff6a4d;--ok:#8fd6ae;--warn:#ffc45a;--ease:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -979,6 +979,9 @@ html,body,*{scrollbar-width:none;-ms-overflow-style:none}
 html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none;width:0;height:0;background:transparent}
 .sheet .grab{position:relative}.sheet .grab::after{content:"";position:absolute;inset:-16px -60px}
 .sheet.drag{transition:none!important}
+
+.ichow .ic-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 4px}
+.ichow ol li{margin:4px 0}
 </style>
 <main class="screen" id="appScreen" hidden>
   <div class="amb" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -1113,7 +1116,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1797881793"></script>
-<script src="app.js?v=1797881793"></script>
+<script src="config.js?v=1797882004"></script>
+<script src="app.js?v=1797882004"></script>
 </body>
 </html>

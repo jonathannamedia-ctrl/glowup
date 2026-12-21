@@ -865,12 +865,17 @@ function applyIcon(v) { const f = iconFile(v), t = document.getElementById("lnkT
   if (t) t.href = f === "lime" ? "apple-touch-icon.png" : "icons/" + f + "-180.png"; if (fv) fv.href = f === "lime" ? "icon-192.png" : "icons/" + f + "-192.png"; if (mn) mn.href = f === "lime" ? "manifest.json" : "manifest-" + f + ".json"; }
 function openIcons(picked) { haptic(); const cur = iconPick();
   const opt = v => `<button type="button" class="icopt${v === cur ? " on" : ""}" data-icon="${v}">${v === "auto" ? '<span class="icauto"><img src="icons/dark-180.png" alt=""><img src="icons/light-180.png" alt=""></span>' : `<img src="icons/${v}-180.png" alt="">`}${esc(APPICONS[v].name)}<small>${esc(APPICONS[v].d)}</small></button>`;
-  const ios = IOS, how = STANDALONE ? (ios ? `<b>To switch the icon on your Home Screen:</b><ol><li>Press and hold the Wakora Lab icon, then tap <b>Remove App</b> → <b>Delete from Home Screen</b>.</li><li>Open the app link in Safari and add it to your Home Screen again.</li><li>Sign back in. All your progress is saved to your account.</li></ol>` : `<b>To switch it:</b> remove the app from your Home Screen, open the link in Chrome and install it again. Sign back in and everything's still there.`)
-    : `<b>Pick it before you install.</b> The icon you choose here is the one that goes on your Home Screen.`;
+  const ios = IOS, link = location.origin + location.pathname + "?icon=" + cur;
+  const how = STANDALONE ? `<b>Your Home Screen icon updates when you re-add the app:</b>
+      <div class="ic-acts">${ios ? `<a class="btn acc sm" href="x-safari-${esc(link)}">Open in Safari</a>` : `<a class="btn acc sm" href="${esc(link)}" target="_blank" rel="noopener">Open in browser</a>`}<button type="button" class="btn sm" id="icCopy">Copy link</button></div>
+      <ol><li>${ios ? "In Safari, tap Share (or •••) → <b>Add to Home Screen</b> → Add." : "Install it again from the browser menu."}</li><li>Sign in on the new icon. Your progress is saved to your account.</li><li>Delete the old icon: press and hold it → <b>Remove App</b> → <b>Delete from Home Screen</b>.</li></ol>
+      <small class="mute">If Open in Safari does nothing, tap Copy link and paste it into Safari.</small>`
+    : `<b>Done.</b> ${ios ? "Now tap Share (or •••) → <b>Add to Home Screen</b> and it'll use this icon." : "Install the app now and it'll use this icon."}`;
   openSheet(`<h3 style="margin-top:0">App icon</h3><p class="mute small" style="margin-top:-6px">Pick the look for your Home Screen.</p>
     <div class="icgrid">${["lime", "dark", "light", "mono", "auto"].map(opt).join("")}</div>
     ${picked ? `<div class="ichow">${how}</div>` : `<p class="mute small">${ios ? "iPhone locks the icon when you add the app, so switching means adding it again. Takes 20 seconds." : "Switching means reinstalling the app. Takes 20 seconds."}</p>`}`); }
-document.addEventListener("click", e => { if (e.target.closest("#stIcon")) openIcons(); const o = e.target.closest("[data-icon]"); if (!o) return;
+document.addEventListener("click", async e => { if (e.target.closest("#icCopy")) { const l = location.origin + location.pathname + "?icon=" + iconPick(); try { await navigator.clipboard.writeText(l); toast("Link copied. Paste it into Safari."); } catch (er) { toast(l); } return; }
+  if (e.target.closest("#stIcon")) openIcons(); const o = e.target.closest("[data-icon]"); if (!o) return;
   const v = o.dataset.icon; try { localStorage.setItem("gu_icon", v); } catch (er) {} applyIcon(v); haptic("ok"); openIcons(true); });
 
 /* ---------- settings ---------- */

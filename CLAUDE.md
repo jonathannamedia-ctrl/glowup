@@ -40,3 +40,4 @@
 - App: sw.js (push + notificationclick only, no caching). pushNote() fires after each event; pushBoot() on enter refreshes the subscription. Settings > Notifications (#ntBox, toggles nt_*), Today card #pushCard (hidden in demo / iOS Safari not installed). iOS needs Home Screen install + iOS 16.4+. Tapping a notification opens #circle=ID or #social.
 - v2.8.1: sheets close by swiping down (handle anywhere, or content when scrolled to top; .sheet.drag). Scrollbars hidden globally.
 - v2.9: new splash (Lab boot): grid + scan line, lime tile springs in, W draws itself, ticks fill, WAKORA LAB decodes, glow ring, member No. from localStorage gu_mno (set in loadMembership). Once per session (gu_spl).
+- v2.9.1: icon choice travels as ?icon=NAME (head script stores it), because the installed app and Safari have separate storage. Picker shows Open in Safari (x-safari-) + Copy link + re-add steps.
