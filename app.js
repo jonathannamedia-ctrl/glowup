@@ -116,13 +116,27 @@ let seen = false; try { seen = !!sessionStorage.getItem("gu_spl"); sessionStorag
 async function splash() {
   const sp = $("splash");
   if (seen) { sp.remove(); return; }
-  $("spT").innerHTML = "WAKORA LAB".split("").map((c, k) => `<span style="animation-delay:${(1.1 + k * 0.08).toFixed(3)}s">${c === " " ? "&nbsp;" : c}</span>`).join("");
+  const WORD = "WAKORA LAB", GL = "ABCDEFGHJKLMNPRSTUVWXYZ0123456789#%&", T = $("spT");
+  T.innerHTML = WORD.split("").map(c => `<span>${c === " " ? "&nbsp;" : ""}</span>`).join("");
+  let no = 0; try { no = +localStorage.getItem("gu_mno") || 0; } catch (e) {}
+  $("spS").innerHTML = no ? `Member <b>No. ${String(no).padStart(3, "0")}</b> · Lock in` : "Lock in together";
   try { await Promise.race([Promise.all([document.fonts ? document.fonts.ready : 0, upd]), wait(1200)]); } catch (e) {}
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   sp.classList.add("go");
-  await wait(3000);
+  // letters decode like a lab readout, left to right
+  const spans = [...T.children], t0 = performance.now() + 950;
+  await new Promise(done => { (function tick(now) {
+    let fin = true;
+    spans.forEach((s, i) => { const c = WORD[i]; if (c === " ") return; const start = t0 + i * 55, lock = start + 380;
+      if (now < start) { fin = false; return; }
+      s.style.opacity = 1;
+      if (now >= lock) { if (!s.classList.contains("ok")) { s.textContent = c; s.className = "ok"; } }
+      else { fin = false; s.className = "sc"; if (Math.random() < .55) s.textContent = GL[Math.floor(Math.random() * GL.length)]; } });
+    if (fin) done(); else requestAnimationFrame(tick); })(performance.now()); });
+  haptic("ok");
+  await wait(650);
   sp.classList.add("out");
-  await wait(700);
+  await wait(560);
   sp.remove();
 }
 
@@ -182,7 +196,7 @@ async function checkInv() { const c = $("liInvite").value.trim().toUpperCase(), 
 const pad3 = n => String(n || 0).padStart(3, "0");
 const joinUrl = c => location.origin + location.pathname.replace(/index\.html$/, "") + "?join=" + c;
 let MEM = null;
-async function loadMembership() { if (DEMO && !sb.rpc) return null; try { const { data } = await sb.rpc("my_membership"); MEM = data || null; } catch (e) { MEM = null; } return MEM; }
+async function loadMembership() { if (DEMO && !sb.rpc) return null; try { const { data } = await sb.rpc("my_membership"); MEM = data || null; try { if (MEM && MEM.no) localStorage.setItem("gu_mno", MEM.no); } catch (er) {} } catch (e) { MEM = null; } return MEM; }
 const W_SVG = (ink, fill) => `<svg class="w" viewBox="0 0 164 132" aria-hidden="true"><polyline points="12,36 44,114 74,60 104,114 150,10" fill="none" stroke="${ink}" stroke-width="24" stroke-linejoin="miter" stroke-miterlimit="10"/><polyline points="12,36 44,114 74,60 104,114 150,10" fill="none" stroke="${fill}" stroke-width="7" stroke-linejoin="miter" stroke-miterlimit="10"/></svg>`;
 const FMARK = '<svg viewBox="0 0 164 132" aria-hidden="true"><polyline points="12,36 44,114 74,60 104,114 150,10" fill="none" stroke="currentColor" stroke-width="22"/></svg>';
 const isFounder = u => !!(u && (u.founder || u.no === 1));
