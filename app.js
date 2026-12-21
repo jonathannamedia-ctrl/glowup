@@ -164,6 +164,51 @@ let scT; $("welCar").addEventListener("scroll", () => { clearTimeout(scT); scT =
 $("welStart").addEventListener("click", () => { haptic(); showLogin(1, true); });
 $("welLogin").addEventListener("click", () => showLogin(1, false));
 
+/* ---------- invites ---------- */
+const JOIN = (() => { const m = (location.search + location.hash).match(/[?&#]join=([A-Za-z0-9]{4,12})/);
+  if (m) { try { localStorage.setItem("gu_join", m[1].toUpperCase()); } catch (e) {} }
+  try { return localStorage.getItem("gu_join") || ""; } catch (e) { return ""; } })();
+if (JOIN && $("welStart")) $("welStart").textContent = "Accept your invite";
+let invT, INVOK = null;
+async function checkInv() { const c = $("liInvite").value.trim().toUpperCase(), n = $("invNote");
+  INVOK = null; n.className = "inv-note"; n.hidden = !SIGNUP;
+  if (c.length < 4) { n.textContent = "Wakora Lab is invite-only. Paste the code from your invite."; return; }
+  n.textContent = "Checking…";
+  try { const { data } = await sb.rpc("check_invite", { c }); if (c !== $("liInvite").value.trim().toUpperCase()) return;
+    if (data && data.ok) { INVOK = c; n.classList.add("ok"); n.textContent = data.by ? "✓ Invited by " + data.by + (data.no ? " · member No. " + String(data.no).padStart(3, "0") : "") : "✓ Invite accepted"; }
+    else { n.classList.add("bad"); n.textContent = "That code doesn't work. Ask whoever invited you for their link."; } }
+  catch (e) { n.textContent = ""; } }
+const pad3 = n => String(n || 0).padStart(3, "0");
+const joinUrl = c => location.origin + location.pathname.replace(/index\.html$/, "") + "?join=" + c;
+let MEM = null;
+async function loadMembership() { if (DEMO && !sb.rpc) return null; try { const { data } = await sb.rpc("my_membership"); MEM = data || null; } catch (e) { MEM = null; } return MEM; }
+const W_SVG = (ink, fill) => `<svg class="w" viewBox="0 0 164 132" aria-hidden="true"><polyline points="12,36 44,114 74,60 104,114 150,10" fill="none" stroke="${ink}" stroke-width="24" stroke-linejoin="miter" stroke-miterlimit="10"/><polyline points="12,36 44,114 74,60 104,114 150,10" fill="none" stroke="${fill}" stroke-width="7" stroke-linejoin="miter" stroke-miterlimit="10"/></svg>`;
+function memberCard(m) { const nm = (SP && (SP.display_name || SP.username)) || (P && P.name) || "Member";
+  return `<div class="mcard">${W_SVG("#121412", "#c6f432")}
+    <div><div class="mc-k">Wakora Lab · Member</div><div class="mc-n">No. ${pad3(m.no)}</div></div>
+    <div class="mc-b"><span><b>${esc(nm)}</b><br>${m.by ? "Invited by " + esc(m.by) : "Founding member"}</span><span style="text-align:right"><span class="mc-t" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>Since ${new Date(m.joined || Date.now()).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</span></div></div>`; }
+async function openInvite() { haptic(); const m = MEM || await loadMembership();
+  if (!m) { openSheet(`<h3>Invite people</h3><p class="mute">Your member card isn't ready yet. Try again in a moment.</p>`); return; }
+  const url = joinUrl(m.code), ppl = m.people || [];
+  openSheet(`<h3 style="margin-top:0">Your invite</h3><p class="mute small" style="margin-top:-6px">Wakora Lab is invite-only. Anyone with your link can join, and they get their own link too.</p>
+    ${memberCard(m)}
+    <div class="inv-link"><code>${esc(url.replace(/^https?:\/\//, ""))}</code></div>
+    <p class="mute small" style="text-align:center;margin:0">or have them type your code</p><div class="inv-code">${esc(m.code)}</div>
+    <div class="inv-btns" style="margin-top:12px"><button class="btn acc" type="button" id="invShare">Share</button><button class="btn" type="button" id="invCopy">Copy link</button><button class="btn" type="button" id="invQr">QR code</button></div>
+    <div id="qrSlot"></div>
+    <div class="inv-ppl"><p class="set-lbl">People you brought in · ${ppl.length}</p>${ppl.length ? ppl.map(x => `<div class="row">${AV({ username: x.username || "?", display_name: x.name, avatar_path: x.avatar }, "")}<span><b>${esc(x.name || x.username || "New member")}</b><br><small class="mute">${x.username ? "@" + esc(x.username) + " · " : ""}${ago(x.at)}</small></span><span class="no">No. ${pad3(x.no)}</span></div>`).join("") : `<p class="mute small">Nobody yet. Send your link to the people you want to lock in with.</p>`}</div>`, null, 1);
+  INVURL = url; }
+let INVURL = "";
+function loadQrLib() { return window.qrcode ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+document.addEventListener("click", async e => {
+  if (e.target.closest("#invOpen, .invOpen")) { openInvite(); return; }
+  if (e.target.closest("#invShare")) { haptic(); const d = { title: "Wakora Lab", text: "You're invited to Wakora Lab. Lock in with me.", url: INVURL };
+    if (navigator.share) { try { await navigator.share(d); } catch (er) {} } else { try { await navigator.clipboard.writeText(INVURL); toast("Link copied"); } catch (er) { toast(INVURL); } } }
+  if (e.target.closest("#invCopy")) { try { await navigator.clipboard.writeText(INVURL); haptic("ok"); toast("Invite link copied"); } catch (er) { toast(INVURL); } }
+  if (e.target.closest("#invQr")) { const slot = $("qrSlot"); if (slot.innerHTML) { slot.innerHTML = ""; return; }
+    try { await loadQrLib(); const q = window.qrcode(0, "M"); q.addData(INVURL); q.make(); slot.innerHTML = `<div class="qrbox">${q.createSvgTag({ cellSize: 6, margin: 0, scalable: true })}</div><p class="mute small" style="text-align:center">Let them scan it with their camera</p>`; haptic("ok"); }
+    catch (er) { toast("Couldn't load the QR code. Share the link instead.", 1); } } });
+
 /* ---------- auth ---------- */
 let SIGNUP = false;
 function showLogin(how, up) { setMode(!!up, true); $("authLogin").hidden = false; $("authSet").hidden = true; $("authBack").hidden = false; show("authScreen", how); }
@@ -174,13 +219,15 @@ function setMode(up, quiet) { SIGNUP = up;
   $("liLbl").textContent = up ? "Create account" : "Sign in";
   $("liPass").autocomplete = up ? "new-password" : "current-password";
   $("forgotBtn").parentElement.hidden = up; $("pwMeter").hidden = !up; meter();
+  $("flInvite").hidden = !up; $("invNote").hidden = !up; if (up) { if (!$("liInvite").value && JOIN) $("liInvite").value = JOIN; checkInv(); }
   $("modeBtn").innerHTML = up ? "Have an account? <b>Sign in</b>" : "New here? <b>Create an account</b>";
   authErr("");
   if (!quiet) { const a = $("authScreen"); a.classList.remove("stg"); void a.offsetWidth; a.classList.add("stg"); } }
-function authErr(msg, field) { $("liErr").textContent = msg || ""; ["flEmail", "flPass"].forEach(f => $(f).classList.toggle("bad", !!msg && f === field));
+function authErr(msg, field) { $("liErr").textContent = msg || ""; ["flInvite", "flEmail", "flPass"].forEach(f => $(f).classList.toggle("bad", !!msg && f === field));
   if (msg) { haptic("err"); const f = $("loginForm"); f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake"); } }
 function busy(b, on) { b.classList.toggle("busy", on); b.disabled = on; }
 function meter() { const p = $("liPass").value; let s = 0; if (p.length >= 8) s++; if (p.length >= 12) s++; if (/[A-Z]/.test(p) && /[a-z]/.test(p)) s++; if (/\d|[^\w]/.test(p)) s++; $("pwMeter").dataset.s = p ? Math.max(1, s) : 0; }
+$("liInvite").addEventListener("input", () => { clearTimeout(invT); invT = setTimeout(checkInv, 350); if ($("liErr").textContent) authErr(""); });
 $("liPass").addEventListener("input", () => { meter(); if ($("liErr").textContent) authErr(""); });
 $("liEmail").addEventListener("input", () => { if ($("liErr").textContent) authErr(""); });
 $("liEye").addEventListener("click", () => { const i = $("liPass"), sh = i.type === "password"; i.type = sh ? "text" : "password"; $("liEye").setAttribute("aria-label", sh ? "Hide password" : "Show password"); $("liEye").style.color = sh ? "var(--acc)" : ""; });
@@ -191,9 +238,14 @@ $("loginForm").addEventListener("submit", async e => { e.preventDefault(); docum
   if (!/^\S+@\S+\.\S+$/.test(email)) return authErr("Enter a valid email.", "flEmail");
   if (!password) return authErr("Enter your password.", "flPass");
   if (SIGNUP && password.length < 8) return authErr("Use at least 8 characters.", "flPass");
+  const code = $("liInvite").value.trim().toUpperCase();
+  if (SIGNUP && code.length < 4) return authErr("You need an invite code to join.", "flInvite");
   const b = $("liBtn"); busy(b, true); haptic();
-  const { data, error } = SIGNUP ? await sb.auth.signUp({ email, password }) : await sb.auth.signInWithPassword({ email, password });
+  if (SIGNUP && INVOK !== code) { await checkInv(); if (INVOK !== code) { busy(b, false); return authErr("That invite code doesn't work.", "flInvite"); } }
+  let { data, error } = SIGNUP ? await sb.auth.signUp({ email, password, options: { data: { invite: code } } }) : await sb.auth.signInWithPassword({ email, password });
   busy(b, false);
+  if (error && SIGNUP && /database error|invite/i.test(error.message)) return authErr("That invite code doesn't work. Ask whoever invited you for their link.", "flInvite");
+  if (!error && SIGNUP) { try { localStorage.removeItem("gu_join"); } catch (er) {} }
   if (error) return authErr(/invalid login/i.test(error.message) ? "Wrong email or password." : /already registered|already exists/i.test(error.message) ? "That email already has an account. Sign in instead." : /rate|seconds/i.test(error.message) ? "Too many tries. Wait a minute and try again." : error.message, /password/i.test(error.message) ? "flPass" : "flEmail");
   if (SIGNUP && !data.session) { toast("Check your email to confirm your account, then sign in."); setMode(false); return; }
   haptic("ok");
@@ -485,7 +537,7 @@ function drawProducts() {
   if (!list.length) { $("plist").innerHTML = `<p class="mute">Nothing in "${esc(pf)}" yet.</p>`; return; }
   $("plist").innerHTML = list.map((r, i) => { const x = r.data || {}, v = VERD.includes(x.verdict) ? x.verdict : "Maybe", sc = Number(x.score);
     return `<article class="pc" style="animation-delay:${i * 40}ms"><div class="ptop"><div><h3>${esc(x.name)}</h3><div class="mute small">${esc(x.brand)}${x.category ? " · " + esc(x.category) : ""}</div></div><span class="verd v-${v}">${v}</span></div>
-    ${Number.isFinite(sc) ? `<div class="score"><b>${sc}</b><div class="mb"><i style="width:${Math.max(0, Math.min(10, sc)) * 10}%"></i></div><span class="mute small">for you</span></div>` : ""}
+    ${Number.isFinite(sc) ? `<div class="score"><b>${sc}</b><div class="mc-b"><i style="width:${Math.max(0, Math.min(10, sc)) * 10}%"></i></div><span class="mute small">for you</span></div>` : ""}
     ${x.why ? `<div><div class="pk">WHY</div><p>${esc(x.why)}</p></div>` : ""}${x.howTo ? `<div><div class="pk">WHERE IT FITS</div><p>${esc(x.howTo)}</p></div>` : ""}${x.watch ? `<div><div class="pk">WATCH OUT</div><p>${esc(x.watch)}</p></div>` : ""}
     <div class="pfoot"><button type="button" class="del" data-del="${esc(r.id)}">${delArm === r.id ? "Tap again to delete" : "Delete"}</button><select data-id="${esc(r.id)}" aria-label="Status">${STAT.map(s => `<option${s === r.status ? " selected" : ""}>${s}</option>`).join("")}</select></div></article>`; }).join("");
 }
@@ -556,7 +608,7 @@ $("sheetBg").addEventListener("click", closeSheet);
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
 $("meBtn").addEventListener("click", () => openSettings());
 document.addEventListener("click", async e => { if (e.target.closest("#rebuild")) { closeSheet(); startOnboarding(P && P.answers); }
-  if (e.target.closest("#signout")) { closeSheet(); await sb.auth.signOut(); try { localStorage.removeItem(cacheKey()); } catch (er) {} U = null; P = null; D = {}; W = []; PR = []; CH = []; CI = []; SP = null; FR2 = []; FEED = []; showWelcome("up"); } });
+  if (e.target.closest("#signout")) { closeSheet(); await sb.auth.signOut(); try { localStorage.removeItem(cacheKey()); } catch (er) {} U = null; P = null; D = {}; W = []; PR = []; CH = []; CI = []; SP = null; FR2 = []; FEED = []; MEM = null; showWelcome("up"); } });
 
 function drawAll() { document.body.classList.toggle("calm", RM); today = dkey(nowDay()); sel = today; drawHead(); drawList(); drawRing(true); drawNow(); drawAlarm(); drawPlan(); drawThread(); drawProducts(); drawCI(); drawW(); drawHustle(); drawWater(); drawFood(); if (!DEMO || true) loadSocial().then(() => { syncStreak(); if (location.hash === "#social") drawSocial(); }).catch(() => {});
   $("timeline").innerHTML = (plan().timeline || []).map(r => `<div class="row"><b>${esc(r.when)}</b><span>${esc(r.what)}</span></div>`).join(""); }
@@ -682,6 +734,7 @@ function openSettings() { haptic(); const nm = (P && P.name) || "", init = (nm |
     <div class="set-head"><div class="avatar big">${esc(init)}</div><div><h3>${esc(nm || "Your account")}</h3><p class="mute small">${esc(U && U.email)}</p></div></div>
     <p class="set-lbl">Profile</p><div class="set-g">
       <label class="set-row"><span>Name</span><input id="stName" value="${esc(nm)}" placeholder="First name" autocomplete="given-name"></label>
+      <button class="set-row" type="button" id="invOpen"><span>Invite people<small>Your member card, link and QR code</small></span>${chev}</button>
       <button class="set-row" type="button" id="rebuild"><span>Redo setup questions<small>The AI rebuilds your plan. History stays.</small></span>${chev}</button>
       <button class="set-row" type="button" id="stList"><span>Edit my checklist<small>${n ? n + " habits" : "Empty"}</small></span>${chev}</button>
       <button class="set-row" type="button" id="stScan"><span>Scan my skin<small>Front and side photos, AI routine</small></span>${chev}</button></div>
@@ -1044,7 +1097,7 @@ function friendIds() { return FR2.filter(f => f.status === "accepted").map(f => 
 async function drawSocial() { const v = $("v-social"); if (!v) return;
   if (!SP) { $("socHead").innerHTML = ""; $("socBody").innerHTML = `<div class="card soc-hero"><div class="soc-orbs"><i></i><i></i><i></i></div><h2>Level up together</h2><p class="mute">Post your progress, add friends, and climb the streak leaderboard.</p><button class="btn acc big" type="button" id="spMake">Make my profile</button></div>`; return; }
   await signUrls([SP.avatar_path]);
-  $("socHead").innerHTML = `<button type="button" class="soc-me" id="spEdit">${AV(SP, "lg")}<span><b>${esc(SP.display_name || SP.username)}</b><small>@${esc(SP.username)}</small></span></button><span class="chip streakchip"><i class="flame"></i><b>${streak()}</b><span>day streak</span></span>`;
+  $("socHead").innerHTML = `<button type="button" class="soc-me" id="spEdit">${AV(SP, "lg")}<span><b>${esc(SP.display_name || SP.username)}</b><small>@${esc(SP.username)}</small></span></button><span class="chip streakchip"><i class="flame"></i><b>${streak()}</b><span>day streak</span></span><button type="button" class="soc-inv invOpen"><svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M12 5v14M5 12h14"/></svg>Invite</button>`;
   $("socBody").innerHTML = `<div class="seg" id="socSeg" style="--n:3"><i></i><button type="button" data-s="feed">Feed</button><button type="button" data-s="board">Leaderboard</button><button type="button" data-s="friends">Friends${FR2.some(f => f.status === "pending" && f.addressee === U.id) ? ' <em class="dot2"></em>' : ""}</button></div><div id="socPane"></div>`;
   socShow(socTab); }
 function socShow(t) { socTab = t; segTo($("socSeg"), ["feed", "board", "friends"].indexOf(t)); const p = $("socPane"); p.classList.remove("pane-in"); void p.offsetWidth; p.classList.add("pane-in");
@@ -1273,7 +1326,11 @@ function makeDemo() {
         else { let r = rows().filter(x => f.every(g => g(x))); if (ord) r = r.slice().sort((a, b) => (a[ord[0]] > b[ord[0]] ? 1 : -1) * ord[1]); if (lim) r = r.slice(0, lim); out = { data: single ? (r[0] || null) : r, error: null }; }
         return Promise.resolve(out).then(res); } };
     return api; }
-  return { from: q, auth: { getSession: async () => ({ data: { session: store.get("gu_demo_in", 0) ? { user } : null } }), signInWithPassword: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user }, error: null }; }, signUp: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user, session: { user } }, error: null }; }, signOut: async () => { store.set("gu_demo_in", 0); }, updateUser: async () => ({ error: null }), resetPasswordForEmail: async () => ({ error: null }), onAuthStateChange() {} }, storage: { from: () => ({ upload: async () => ({ error: null }), remove: async () => ({ error: null }), createSignedUrls: async paths => ({ data: paths.map(p => ({ path: p, signedUrl: null })) }) }) }, _db: db, _save: save };
+  const rpc = async (name, args) => { await wait(250);
+    if (name === "check_invite") { const c = String((args && args.c) || "").toUpperCase(); return { data: c === "BADBAD" ? { ok: false } : { ok: true, by: "Maya", no: 12 }, error: null }; }
+    if (name === "my_membership") return { data: { no: 7, code: "SAM7KX", joined: new Date().toISOString(), by: "Maya", people: [{ no: 31, at: new Date(Date.now() - 864e5).toISOString(), name: "Kai", username: "kai.glow" }, { no: 44, at: new Date(Date.now() - 3600e3).toISOString(), name: "Lena", username: "lena" }] }, error: null };
+    return { data: null, error: { message: "unknown rpc" } }; };
+  return { rpc, from: q, auth: { getSession: async () => ({ data: { session: store.get("gu_demo_in", 0) ? { user } : null } }), signInWithPassword: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user }, error: null }; }, signUp: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user, session: { user } }, error: null }; }, signOut: async () => { store.set("gu_demo_in", 0); }, updateUser: async () => ({ error: null }), resetPasswordForEmail: async () => ({ error: null }), onAuthStateChange() {} }, storage: { from: () => ({ upload: async () => ({ error: null }), remove: async () => ({ error: null }), createSignedUrls: async paths => ({ data: paths.map(p => ({ path: p, signedUrl: null })) }) }) }, _db: db, _save: save };
 }
 async function demoAI(action, p) { const db = store.get("gu_demo_db", {}); db.ventures = db.ventures || []; const save = () => store.set("gu_demo_db", db); await wait(1200);
   if (action === "plan") { const pl = Object.assign(starterPlan(p.answers), { summary: "Demo plan for " + (p.answers.name || "you") + "." }); sb.from("profiles").upsert({ id: U.id, name: p.answers.name, answers: p.answers, plan: pl }); return { plan: pl }; }
