@@ -15,7 +15,7 @@
 <title>Wakora Lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<script>window.BUILD="1797887878";</script>
+<script>window.BUILD="1797888283";</script>
 <style>
 :root{color-scheme:dark;--bg:#0c0d0c;--card:#141614;--card2:#1b1e1a;--line:#262a24;--ink:#f1f3ec;--mute:#8d8c88;--acc:#c6f432;--acc2:#ddff7a;--hot:#ff6a4d;--ok:#8fd6ae;--warn:#ffc45a;--ease:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -1012,6 +1012,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
 .mpin{position:absolute;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:6px;background:var(--acc);color:#121412;border-radius:99px;padding:6px 12px;font:600 13px Inter,sans-serif;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.5)}.mpin.o{background:var(--card);color:var(--ink);border:1px solid var(--line);padding:4px 12px 4px 4px}.mpin.o.here{border-color:var(--acc)}
 .medot{display:block;width:18px;height:18px;border-radius:50%;background:#f1f3ec;border:4px solid #c6f432;box-shadow:0 0 0 8px rgba(198,244,50,.2)}
 .mrange{width:100%;accent-color:var(--acc);height:32px}.plr{display:block;width:100%;text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:6px 0;color:var(--ink);cursor:pointer}.plr b{display:block}.plr small{color:var(--mute)}.cpy{color:var(--acc);font-weight:700}#sheet .steps-n{margin:14px 0}
+.ckrow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:10px -18px -4px;padding:0 18px 4px}.ck{flex:none;min-height:44px;cursor:pointer;color:var(--ink);font-weight:600}.ck.on{background:var(--acc);border-color:var(--acc);color:#121412}
 </style>
 <main class="screen" id="appScreen" hidden>
   <div class="amb" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -1041,6 +1042,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
     <div class="card now" id="nowCard"><span class="dot"></span><div><div class="kicker" id="nowTime">Now</div><b id="nowWhat">…</b><div class="mute small" id="nowNext"></div></div></div>
     <div class="card pushc" id="pushCard" hidden><div class="pc-ic"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div><div class="pc-tx"><b>Know when your circle moves</b><span>Get a ping when friends lock in, post or sign a pact. Even with the app closed.</span></div><div class="pc-btns"><button type="button" class="btn acc sm" id="pcOn"><span class="bl">Turn on</span><span class="spin"></span></button><button type="button" class="btn sm ghost" id="pcNo">Not now</button></div></div>
     <button class="card circc" id="circleCard" type="button"></button>
+    <div class="card ckc" id="ckCard" hidden></div>
     <div class="card foodc" id="foodCard">
       <div class="fc-top"><div class="kicker">Food</div><button class="linkbtn" type="button" id="fcOpen">See log ›</button></div>
       <div class="fc-row"><div class="cring"><svg viewBox="0 0 120 120" data-calring><circle class="bg" cx="60" cy="60" r="50"/><circle class="fg" cx="60" cy="60" r="50" pathLength="100"/></svg><div class="cr-t"><b data-calnum>0</b><small data-callbl>cal left</small></div></div><div class="macros" data-macros></div></div>
@@ -1147,7 +1149,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1797887878"></script>
-<script src="app.js?v=1797887878"></script>
+<script src="config.js?v=1797888283"></script>
+<script src="app.js?v=1797888283"></script>
 </body>
 </html>

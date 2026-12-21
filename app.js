@@ -162,7 +162,7 @@ async function boot() {
 }
 function enter(how) { if (!P || !P.plan) { startOnboarding(P && P.answers, how || 1); return; }
   if (P.answers && /^A starter plan built on the basics/.test(P.plan.summary || "")) { const hs = P.plan.habits; P.plan = starterPlan(P.answers, P.plan); if (Array.isArray(hs) && hs.length) P.plan.habits = hs; saveProfile(); }
-  show("appScreen", how); drawAll(); setTimeout(() => { loadCircles(); pendingCircle(); if (!MEM) loadMembership(); pushBoot(); loadPlaces().then(geoWatch); }, 900); }
+  show("appScreen", how); drawAll(); setTimeout(() => { loadCircles(); pendingCircle(); if (!MEM) loadMembership(); pushBoot(); loadPlaces().then(() => geoWatch()); }, 900); }
 
 /* ---------- welcome ---------- */
 let carT = null, carI = 0, carHeld = false;
@@ -1469,28 +1469,38 @@ document.addEventListener("click", async e => { const t = e.target;
   if (t.closest("#circleCard")) { haptic(); const c = (CIRCS || [])[0]; go("social"); if (c) openCircleView(c.id); else socShow("circles"); } });
 /* ---------- places + map ----------
    Live location never leaves the phone. The server only hears "got to X" / "left X" for places the person added. */
+const isKid = () => { const g = +(((P && P.answers) || {}).age); return g > 0 && g < 13; };
 let MYPL = null, LPAUSE = false, geoId = null, MAP = null, MLAY = null, MEDIT = null, MEPOS = null, MCENT = null;
 const FT = m => { const f = m * 3.28084; return f < 1000 ? Math.round(f / 10) * 10 + " ft" : (m / 1609.34).toFixed(2).replace(/0$/, "") + " mi"; };
 const hav = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(x)); };
 const PIN = `<svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>`;
 async function loadPlaces() { if (!U) return; try { const [a, b, c] = await Promise.all([sb.from("places").select("*").eq("user_id", U.id).order("created_at"), sb.from("place_events").select("place_id,kind,at").eq("user_id", U.id).order("at", { ascending: false }).limit(60), sb.from("loc_prefs").select("paused").eq("user_id", U.id).maybeSingle()]);
-    if (a.error) throw a.error; MYPL = (a.data || []).map(p => Object.assign({}, p, { last: ((b.data || []).find(e => e.place_id === p.id) || {}).kind || null })); LPAUSE = !!(c.data && c.data.paused); } catch (e) { MYPL = MYPL || []; } }
+    if (a.error) throw a.error; MYPL = (a.data || []).map(p => Object.assign({}, p, (e => ({ last: e.kind || null, at: e.at || null }))((b.data || []).find(e => e.place_id === p.id) || {}))); LPAUSE = !!(c.data && c.data.paused); } catch (e) { MYPL = MYPL || []; } drawCheckin(); }
+/* one-tap check in: no setup, works on any phone */
+const hereAt = p => p.last === "arrive" && p.at && Date.now() - new Date(p.at) < 18 * 36e5;
+const ckChips = L => L.map(p => `<button type="button" class="chip ck${hereAt(p) ? " on" : ""}" data-ck="${esc(p.id)}">${hereAt(p) ? "At " + esc(p.name) + " · leave" : "I'm at " + esc(p.name)}</button>`).join("");
+function drawCheckin() { const el = $("ckCard"); if (!el) return; const L = (MYPL || []).filter(p => p.circles.length); el.hidden = !L.length || LPAUSE; if (!el.hidden) el.innerHTML = `<div class="kicker">Check in</div><div class="ckrow hscroll">${ckChips(L)}</div>`; }
+async function ping(p, ev, late) { p.last = ev; p.at = new Date().toISOString(); drawCheckin(); if (DEMO) return { sent: 2 }; try { const { data, error } = await sb.functions.invoke("push", { body: { action: "place", token: p.token, ev, late: !!late } }); return error ? null : data; } catch (e) { return null; } }
+async function checkIn(p) { const old = [p.last, p.at], ev = hereAt(p) ? "leave" : "arrive"; haptic("ok"); if (ev === "arrive") (MYPL || []).filter(x => x !== p && hereAt(x)).forEach(x => ping(x, "leave", true));
+  const r = await ping(p, ev); if (!r) { [p.last, p.at] = old; drawCheckin(); toast("Couldn't check in. Try again.", 1); }
+  else toast((ev === "arrive" ? "Checked in at " : "You left ") + p.name + (r.sent ? ". Circle pinged." : "")); if (openCid && socTab === "circles") drawCircle(true); }
+document.addEventListener("click", e => { const b = e.target.closest("[data-ck]"); if (b) { const p = (MYPL || []).find(x => x.id === b.dataset.ck); if (p) checkIn(p); } });
 /* while the app is open: notice arriving and leaving without a shortcut */
 async function geoWatch(force) { if (geoId !== null || !navigator.geolocation || !(MYPL || []).some(p => p.circles.length)) return;
-  if (!force) { try { const st = await navigator.permissions.query({ name: "geolocation" }); if (st.state !== "granted") return; } catch (e) { return; } }
-  geoId = navigator.geolocation.watchPosition(p => { MEPOS = p.coords; drawMe(); geoCheck(p.coords); }, () => {}, { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 }); }
+  if (!force) { let ok = false; try { ok = localStorage.getItem("gu_geo") === "1"; } catch (e) {} if (!ok) return; }
+  geoId = navigator.geolocation.watchPosition(p => { MEPOS = p.coords; try { localStorage.setItem("gu_geo", "1"); } catch (e) {} drawMe(); geoCheck(p.coords); }, er => { if (er.code === 1) { try { localStorage.removeItem("gu_geo"); } catch (e) {} geoStop(); } }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 }); }
 function geoStop() { if (geoId !== null) navigator.geolocation.clearWatch(geoId); geoId = null; }
 function geoCheck(c) { if (c.accuracy > 200 || LPAUSE) return; let seen = 0; try { seen = +localStorage.getItem("gu_geo_t") || 0; localStorage.setItem("gu_geo_t", Date.now()); } catch (e) {} const late = Date.now() - seen > 15 * 60000;
-  (MYPL || []).forEach(p => { if (!p.circles.length) return; const d = hav(c.latitude, c.longitude, p.lat, p.lng), inn = p.last === "arrive";
-    const ev = !inn && d <= p.radius ? "arrive" : inn && d > p.radius + Math.max(50, c.accuracy) ? "leave" : null; if (!ev) return; p.last = ev;
-    if (!DEMO) sb.functions.invoke("push", { body: { action: "place", token: p.token, ev, late: late && ev === "leave" } }).then(() => { if (openCid && socTab === "circles") drawCircle(true); }).catch(() => {}); }); }
+  (MYPL || []).forEach(p => { if (!p.circles.length) return; const d = hav(c.latitude, c.longitude, p.lat, p.lng), inn = hereAt(p);
+    const ev = !inn && d <= p.radius ? "arrive" : inn && Date.now() - new Date(p.at) > 6e5 && d > p.radius + Math.max(50, c.accuracy) ? "leave" : null; if (!ev) return;
+    ping(p, ev, late && ev === "leave").then(() => { if (openCid && socTab === "circles") drawCircle(true); }); }); }
 /* circle page: who's where */
 function placeRows(b) { const L = (b.extra && b.extra.places) || [], ms = b.members || [], seen = {}; return L.filter(p => p.kind && !seen[p.uid] && (seen[p.uid] = 1)).map(p => ({ p, m: ms.find(m => m.id === p.uid) })).filter(x => x.m); }
-function placesCard(b) { const rows = placeRows(b), mineHere = (MYPL || []).filter(p => p.circles.includes(b.circle.id)).length;
-  return `<div class="card plc"><div class="plc-h"><b>Places</b><button type="button" class="btn sm" id="mapOpen">${PIN}Open map</button></div>${rows.length ? rows.map(({ p, m }) => `<div class="plc-r">${AV({ display_name: m.name, username: m.username, avatar_path: m.avatar }, "sm")}<span><b>${esc(m.me ? "You" : m.name)}</b> ${p.kind === "arrive" ? `${m.me ? "are" : "is"} at ${esc(p.name)}` : `left ${esc(p.name)}`}</span><small class="mute">${ago(p.at)}</small></div>`).join("") : `<p class="mute small">${mineHere ? "Nobody's checked in anywhere today." : "Add the gym, work or school. Your circle gets a ping when you get there or leave."}</p>`}</div>`; }
+function placesCard(b) { const rows = placeRows(b), L = (MYPL || []).filter(p => p.circles.includes(b.circle.id)), mineHere = L.length;
+  return `<div class="card plc"><div class="plc-h"><b>Places</b><button type="button" class="btn sm" id="mapOpen">${PIN}Open map</button></div>${rows.length ? rows.map(({ p, m }) => `<div class="plc-r">${AV({ display_name: m.name, username: m.username, avatar_path: m.avatar }, "sm")}<span><b>${esc(m.me ? "You" : m.name)}</b> ${p.kind === "arrive" ? `${m.me ? "are" : "is"} at ${esc(p.name)}` : `left ${esc(p.name)}`}</span><small class="mute">${ago(p.at)}</small></div>`).join("") : `<p class="mute small">${mineHere ? "Nobody's checked in anywhere today." : "Add the gym, work or school. Your circle gets a ping when you get there or leave."}</p>`}${L.length && !LPAUSE ? `<div class="ckrow hscroll">${ckChips(L)}</div>` : ""}</div>`; }
 /* full screen map */
 function loadLeaflet() { if (window.L) return Promise.resolve(); return new Promise((ok, no) => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "vendor/leaflet.css"; document.head.appendChild(l); const s = document.createElement("script"); s.src = "vendor/leaflet.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
-async function openMap() { haptic(); if (isMinor(P && P.answers)) { toast("Places are for members 18 and up.", 1); return; }
+async function openMap() { haptic(); if (isKid()) { toast("Places are for members 13 and up.", 1); return; }
   let o = $("mapOv"); if (!o) { o = document.createElement("div"); o.id = "mapOv"; o.innerHTML = `<div id="mapBox"></div><button type="button" class="mbtn mback" id="mapX" aria-label="Close map"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="mbtn mloc" id="mapMe" aria-label="Go to my location"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button><div class="mcross" id="mCross" hidden>${PIN}</div><div class="mpan" id="mPan"></div>`; document.body.appendChild(o); }
   document.body.classList.add("map-on"); MEDIT = null; $("mPan").innerHTML = `<div class="skel sm"></div>`;
   try { await Promise.all([loadLeaflet(), loadPlaces()]); } catch (e) { toast("Couldn't load the map. Check your connection.", 1); closeMap(); return; }
@@ -1517,19 +1527,20 @@ function editPlace(p) { haptic(); MEDIT = p ? Object.assign({}, p) : { name: "",
     <label class="field"><span>Name</span><input id="plN" maxlength="30" value="${esc(e.name)}" placeholder="Gym"></label><div class="chips" style="justify-content:flex-start">${["Gym", "Work", "School", "Library", "Home"].map(n => `<button type="button" class="chip" data-pln="${n}">${n}</button>`).join("")}</div>
     <p class="set-lbl">Radius <span id="plRv">${FT(e.radius)}</span></p><input type="range" id="plR" class="mrange" min="50" max="800" step="10" value="${e.radius}" aria-label="Radius">
     <p class="set-lbl">Who gets pinged</p><div class="set-g">${(CIRCS || []).map(c => `<div class="set-row"><span>${esc(c.name)}</span>${tgl("plc_" + c.id, e.circles.includes(c.id))}</div>`).join("") || `<div class="set-row"><span>Make a circle first<small>Then come back and share this place with it</small></span></div>`}
-    <div class="set-row"><span>Show the pin on their map<small>Off: they only see the name. Leave it off for home.</small></span>${tgl("plPin", !!e.show_pin)}</div></div>
+    ${isMinor(P && P.answers) ? "" : `<div class="set-row"><span>Show the pin on their map<small>Off: they only see the name. Leave it off for home.</small></span>${tgl("plPin", !!e.show_pin)}</div>`}</div>
+    ${isMinor(P && P.answers) ? `<p class="mute small">Under 18: only your friends in the circle see your places, and nobody sees the spot on the map.</p>` : ""}
     <button type="button" class="btn acc big" id="plSave" style="margin-top:14px"><span class="bl">Save place</span><span class="spin"></span></button>
-    ${p ? `<button type="button" class="btn ghost" id="plAuto" style="margin-top:8px">Alerts when the app is closed</button><button type="button" class="linkbtn danger" id="plDel" style="margin:14px auto 0;display:block">Delete place</button>` : ""}`; $("mPan").scrollTop = 0; }
+    ${p ? `<button type="button" class="btn ghost" id="plAuto" style="margin-top:8px">Make it automatic (optional)</button><button type="button" class="linkbtn danger" id="plDel" style="margin:14px auto 0;display:block">Delete place</button>` : ""}`; $("mPan").scrollTop = 0; }
 /* alerts with the app closed: an iPhone automation opens the place's private link */
 const plUrl = (p, e) => (window.GU_CONFIG || {}).url + "/functions/v1/push?place=" + p.token + "&e=" + e;
 function autoSheet(p) { const step = (n, t) => `<li>${t}</li>`;
-  openSheet(IOS || DEMO ? `<h3 style="margin-top:0">Alerts when the app is closed</h3><p class="mute small" style="margin-top:-6px">iPhone won't let web apps check your location in the background, but its own Shortcuts app can. Set it up once for ${esc(p.name)} and it runs by itself.</p>
+  openSheet(IOS || DEMO ? `<h3 style="margin-top:0">Make it automatic</h3><p class="mute small" style="margin-top:-6px">iPhone won't let web apps check your location in the background, but its own Shortcuts app can. Set it up once for ${esc(p.name)} and it runs by itself.</p>
     <div class="set-g"><button type="button" class="set-row" data-plcopy="arrive" data-id="${esc(p.id)}"><span>1. Copy the arrive link<small>For when you get there</small></span><em class="cpy">Copy</em></button></div>
     <ol class="steps-n">${["Open <b>Shortcuts</b>, tap <b>Automation</b>, then <b>+</b>", "Pick <b>Arrive</b>. Choose the location and drag the circle to size it", "Pick <b>Run Immediately</b>, then <b>Next</b>", "Tap <b>New Blank Automation</b>, search <b>Get Contents of URL</b> and add it", "Paste the link where it says URL, then <b>Done</b>"].map((t, i) => step(i, t)).join("")}</ol>
     <a class="btn" href="shortcuts://" style="text-decoration:none">Open Shortcuts</a>
     <div class="set-g" style="margin-top:14px"><button type="button" class="set-row" data-plcopy="leave" data-id="${esc(p.id)}"><span>2. Copy the leave link<small>Same steps, but pick Leave instead of Arrive</small></span><em class="cpy">Copy</em></button></div>
     <p class="mute small">Keep these links to yourself. Anyone who has one can send your arrive or leave ping.</p>`
-    : `<h3 style="margin-top:0">Alerts when the app is closed</h3><p class="mute">On this phone, arrive and leave pings go out while Wakora Lab is open. Browsers can't check location in the background.</p>`, null, 1); }
+    : `<h3 style="margin-top:0">Make it automatic</h3><p class="mute">On this phone, arrive and leave pings go out while Wakora Lab is open. Browsers can't check location in the background.</p>`, null, 1); }
 let plT = 0;
 async function plSearch() { const q = $("plQ").value.trim(); if (q.length < 3 || Date.now() - plT < 1100) return; plT = Date.now(); $("plRes").innerHTML = `<div class="skel sm"></div>`; $("plQ").blur();
   try { const b = MAP.getBounds().pad(4), r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(q)}&viewbox=${[b.getWest(), b.getNorth(), b.getEast(), b.getSouth()].map(v => v.toFixed(3)).join(",")}`), L3 = await r.json(); if (!$("plRes")) return;
@@ -1538,7 +1549,7 @@ async function plSearch() { const q = $("plQ").value.trim(); if (q.length < 3 ||
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "plQ") { e.preventDefault(); plSearch(); } });
 document.addEventListener("input", e => { if (e.target.id === "plR" && MEDIT) { MEDIT.radius = +e.target.value; $("plRv").textContent = FT(MEDIT.radius); fitR(); } });
 function fitR() { if (!MCENT || !MEDIT) return; MCENT.setLatLng(MAP.getCenter()); MCENT.setRadius(MEDIT.radius); const z = MAP.getBoundsZoom(MCENT.getBounds().pad(0.15)); MAP.setZoom(Math.min(17, z), { animate: false }); }
-document.addEventListener("change", async e => { if (e.target.id !== "locPause") return; LPAUSE = e.target.checked; haptic(); const { error } = await sb.from("loc_prefs").upsert({ user_id: U.id, paused: LPAUSE }); if (error) { toast("Couldn't save that.", 1); LPAUSE = !LPAUSE; e.target.checked = LPAUSE; } else toast(LPAUSE ? "Paused. Nobody sees your places." : "Places are back on"); });
+document.addEventListener("change", async e => { if (e.target.id !== "locPause") return; LPAUSE = e.target.checked; haptic(); const { error } = await sb.from("loc_prefs").upsert({ user_id: U.id, paused: LPAUSE }); if (error) { toast("Couldn't save that.", 1); LPAUSE = !LPAUSE; e.target.checked = LPAUSE; } drawCheckin(); if (!error) toast(LPAUSE ? "Paused. Nobody sees your places." : "Places are back on"); });
 document.addEventListener("click", async e => { const T = e.target;
   if (T.closest("#mapOpen")) openMap(); if (T.closest("#mapX")) { haptic(); if (MEDIT) { MEDIT = null; drawMap(true); } else closeMap(); }
   if (T.closest("#mapMe")) { haptic(); locate(); } if (T.closest("#plBack")) { haptic(); MEDIT = null; drawMap(true); }
@@ -1546,9 +1557,9 @@ document.addEventListener("click", async e => { const T = e.target;
   const r = T.closest("[data-pl]"); if (r) editPlace((MYPL || []).find(p => p.id === r.dataset.pl));
   const n = T.closest("[data-pln]"); if (n) { haptic(); $("plN").value = n.dataset.pln; }
   const l = T.closest("[data-ll]"); if (l) { haptic(); const [a, b] = l.dataset.ll.split(",").map(Number); MAP.setView([a, b], 16, { animate: false }); fitR(); if (!$("plN").value) $("plN").value = l.querySelector("b").textContent.slice(0, 30); $("plRes").innerHTML = ""; }
-  const sv = T.closest("#plSave"); if (sv && MEDIT) { const name = $("plN").value.trim(); if (!name) { toast("Name the place.", 1); return; } const c = MAP.getCenter().wrap(), isNew = !MEDIT.id, row = { name, lat: +c.lat.toFixed(6), lng: +c.lng.toFixed(6), radius: Math.round(MEDIT.radius), circles: (CIRCS || []).filter(x => { const t = $("plc_" + x.id); return t && t.checked; }).map(x => x.id), show_pin: $("plPin").checked };
-    busy(sv, true); const { error } = isNew ? await sb.from("places").insert(Object.assign({ user_id: U.id }, row)) : await sb.from("places").update(row).eq("id", MEDIT.id); busy(sv, false); if (error) { haptic("err"); toast(/18 and up|10 places/.test(error.message) ? error.message : "Couldn't save it. Try again.", 1); return; }
-    haptic("ok"); toast("Place saved"); MEDIT = null; await loadPlaces(); drawMap(true); geoWatch(true); const np = MYPL.filter(p => p.name === name).pop(); if (isNew && np && np.circles.length) autoSheet(np); }
+  const sv = T.closest("#plSave"); if (sv && MEDIT) { const name = $("plN").value.trim(); if (!name) { toast("Name the place.", 1); return; } const c = MAP.getCenter().wrap(), isNew = !MEDIT.id, row = { name, lat: +c.lat.toFixed(6), lng: +c.lng.toFixed(6), radius: Math.round(MEDIT.radius), circles: (CIRCS || []).filter(x => { const t = $("plc_" + x.id); return t && t.checked; }).map(x => x.id), show_pin: !!($("plPin") && $("plPin").checked) };
+    busy(sv, true); const { error } = isNew ? await sb.from("places").insert(Object.assign({ user_id: U.id }, row)) : await sb.from("places").update(row).eq("id", MEDIT.id); busy(sv, false); if (error) { haptic("err"); toast(/13 and up|10 places/.test(error.message) ? error.message : "Couldn't save it. Try again.", 1); return; }
+    haptic("ok"); toast(isNew ? "Saved. Check in with one tap from Today." : "Place saved"); MEDIT = null; await loadPlaces(); drawMap(true); geoWatch(true); }
   if (T.closest("#plAuto") && MEDIT) { haptic(); autoSheet((MYPL || []).find(p => p.id === MEDIT.id)); }
   const d = T.closest("#plDel"); if (d && MEDIT) { if (!d.dataset.sure) { d.dataset.sure = 1; d.textContent = "Tap again to delete"; haptic("err"); return; } await sb.from("places").delete().eq("id", MEDIT.id); MEDIT = null; toast("Place deleted"); await loadPlaces(); drawMap(true); }
   const cp = T.closest("[data-plcopy]"); if (cp) { const p = (MYPL || []).find(x => x.id === cp.dataset.id); if (!p) return; try { await navigator.clipboard.writeText(plUrl(p, cp.dataset.plcopy)); haptic("ok"); cp.querySelector(".cpy").textContent = "Copied"; } catch (er) { toast("Couldn't copy. Try again.", 1); } } });
