@@ -25,7 +25,7 @@ Safety rules, always:
 
 // Works with Gemini (free tier) or Claude: whichever key is set. Gemini wins if both are set.
 const GEMINI_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
-const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
+const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-latest";
 type Part = { type: string; text?: string; source?: { media_type: string; data: string } };
 type Msg = { role: string; content: string | Part[] };
 async function claude(model: string, system: string, messages: Msg[], max = 1500, asJson = false): Promise<string> {
