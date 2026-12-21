@@ -176,7 +176,7 @@ async function checkInv() { const c = $("liInvite").value.trim().toUpperCase(), 
   if (c.length < 4) { n.textContent = "Wakora Lab is invite-only. Paste the code from your invite."; return; }
   n.textContent = "Checking…";
   try { const { data } = await sb.rpc("check_invite", { c }); if (c !== $("liInvite").value.trim().toUpperCase()) return;
-    if (data && data.ok) { INVOK = c; n.classList.add("ok"); n.textContent = data.by ? "✓ Invited by " + data.by + (data.no ? " · member No. " + String(data.no).padStart(3, "0") : "") : "✓ Invite accepted"; }
+    if (data && data.ok) { INVOK = c; n.classList.add("ok"); n.textContent = data.by ? "✓ Invited by " + data.by + (data.no === 1 ? " · Founder of Wakora Lab" : data.no ? " · member No. " + String(data.no).padStart(3, "0") : "") : "✓ Invite accepted"; }
     else { n.classList.add("bad"); n.textContent = "That code doesn't work. Ask whoever invited you for their link."; } }
   catch (e) { n.textContent = ""; } }
 const pad3 = n => String(n || 0).padStart(3, "0");
@@ -184,10 +184,13 @@ const joinUrl = c => location.origin + location.pathname.replace(/index\.html$/,
 let MEM = null;
 async function loadMembership() { if (DEMO && !sb.rpc) return null; try { const { data } = await sb.rpc("my_membership"); MEM = data || null; } catch (e) { MEM = null; } return MEM; }
 const W_SVG = (ink, fill) => `<svg class="w" viewBox="0 0 164 132" aria-hidden="true"><polyline points="12,36 44,114 74,60 104,114 150,10" fill="none" stroke="${ink}" stroke-width="24" stroke-linejoin="miter" stroke-miterlimit="10"/><polyline points="12,36 44,114 74,60 104,114 150,10" fill="none" stroke="${fill}" stroke-width="7" stroke-linejoin="miter" stroke-miterlimit="10"/></svg>`;
-function memberCard(m) { const nm = (SP && (SP.display_name || SP.username)) || (P && P.name) || "Member";
-  return `<div class="mcard">${W_SVG("#121412", "#c6f432")}
-    <div><div class="mc-k">Wakora Lab · Member</div><div class="mc-n">No. ${pad3(m.no)}</div></div>
-    <div class="mc-b"><span><b>${esc(nm)}</b><br>${m.by ? "Invited by " + esc(m.by) : "Founding member"}</span><span style="text-align:right"><span class="mc-t" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>Since ${new Date(m.joined || Date.now()).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</span></div></div>`; }
+const FMARK = '<svg viewBox="0 0 164 132" aria-hidden="true"><polyline points="12,36 44,114 74,60 104,114 150,10" fill="none" stroke="currentColor" stroke-width="22"/></svg>';
+const isFounder = u => !!(u && (u.founder || u.no === 1));
+const FB = u => isFounder(u) ? `<span class="fbadge">${FMARK}Founder</span>` : "";
+function memberCard(m) { const nm = (SP && (SP.display_name || SP.username)) || (P && P.name) || "Member", fnd = m.no === 1;
+  return `<div class="mcard${fnd ? " fnd" : ""}">${fnd ? W_SVG("#c6f432", "#121412") : W_SVG("#121412", "#c6f432")}
+    <div><div class="mc-k">Wakora Lab · ${fnd ? "Founder" : "Member"}</div><div class="mc-n">No. ${pad3(m.no)}</div></div>
+    <div class="mc-b"><span><b>${esc(nm)}</b><br>${fnd ? "Built Wakora Lab" : m.by ? "Invited by " + esc(m.by) : "Founding member"}</span><span style="text-align:right"><span class="mc-t" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>Since ${new Date(m.joined || Date.now()).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</span></div></div>`; }
 async function openInvite() { haptic(); const m = MEM || await loadMembership();
   if (!m) { openSheet(`<h3>Invite people</h3><p class="mute">Your member card isn't ready yet. Try again in a moment.</p>`); return; }
   const url = joinUrl(m.code), ppl = m.people || [];
@@ -774,12 +777,28 @@ $("menu").addEventListener("click", async e => { const b = e.target.closest("[da
     saveProfile(); haptic("ok"); drawMenu(); toast(add.length + " new " + k.toLowerCase() + " ideas added"); }
   catch (er) { haptic("err"); toast(er.message, 1); busy(b, false); } }, true);
 
+/* ---------- app icon ---------- */
+const APPICONS = { lime: { name: "Lab Lime (default)", d: "The original" }, dark: { name: "Graphite", d: "Dark tile, lime mark" }, light: { name: "Bone", d: "Light tile, dark mark" }, mono: { name: "Mono", d: "Black and white" }, auto: { name: "Match my phone", d: "Dark or light, like your phone" } };
+const iconPick = () => { try { const v = localStorage.getItem("gu_icon"); return APPICONS[v] ? v : "lime"; } catch (e) { return "lime"; } };
+const iconFile = v => v === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : v;
+function applyIcon(v) { const f = iconFile(v), t = document.getElementById("lnkTouch"), fv = document.getElementById("lnkFav"), mn = document.getElementById("lnkMan");
+  if (t) t.href = f === "lime" ? "apple-touch-icon.png" : "icons/" + f + "-180.png"; if (fv) fv.href = f === "lime" ? "icon-192.png" : "icons/" + f + "-192.png"; if (mn) mn.href = f === "lime" ? "manifest.json" : "manifest-" + f + ".json"; }
+function openIcons(picked) { haptic(); const cur = iconPick();
+  const opt = v => `<button type="button" class="icopt${v === cur ? " on" : ""}" data-icon="${v}">${v === "auto" ? '<span class="icauto"><img src="icons/dark-180.png" alt=""><img src="icons/light-180.png" alt=""></span>' : `<img src="icons/${v}-180.png" alt="">`}${esc(APPICONS[v].name)}<small>${esc(APPICONS[v].d)}</small></button>`;
+  const ios = IOS, how = STANDALONE ? (ios ? `<b>To switch the icon on your Home Screen:</b><ol><li>Press and hold the Wakora Lab icon, then tap <b>Remove App</b> → <b>Delete from Home Screen</b>.</li><li>Open the app link in Safari and add it to your Home Screen again.</li><li>Sign back in. All your progress is saved to your account.</li></ol>` : `<b>To switch it:</b> remove the app from your Home Screen, open the link in Chrome and install it again. Sign back in and everything's still there.`)
+    : `<b>Pick it before you install.</b> The icon you choose here is the one that goes on your Home Screen.`;
+  openSheet(`<h3 style="margin-top:0">App icon</h3><p class="mute small" style="margin-top:-6px">Pick the look for your Home Screen.</p>
+    <div class="icgrid">${["lime", "dark", "light", "mono", "auto"].map(opt).join("")}</div>
+    ${picked ? `<div class="ichow">${how}</div>` : `<p class="mute small">${ios ? "iPhone locks the icon when you add the app, so switching means adding it again. Takes 20 seconds." : "Switching means reinstalling the app. Takes 20 seconds."}</p>`}`); }
+document.addEventListener("click", e => { if (e.target.closest("#stIcon")) openIcons(); const o = e.target.closest("[data-icon]"); if (!o) return;
+  const v = o.dataset.icon; try { localStorage.setItem("gu_icon", v); } catch (er) {} applyIcon(v); haptic("ok"); openIcons(true); });
+
 /* ---------- settings ---------- */
 const chev = '<svg class="ic chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
 const tgl = (id, on) => `<label class="tgl"><input type="checkbox" id="${id}"${on ? " checked" : ""}><i></i></label>`;
 function openSettings() { haptic(); const nm = (P && P.name) || "", init = (nm || (U && U.email) || "?").trim().charAt(0).toUpperCase(), n = habits().length;
   openSheet(`<div class="set">
-    <div class="set-head"><div class="avatar big">${esc(init)}</div><div><h3>${esc(nm || "Your account")}</h3><p class="mute small">${esc(U && U.email)}</p></div></div>
+    <div class="set-head"><div class="avatar big">${esc(init)}</div><div><h3>${esc(nm || "Your account")}</h3><p class="mute small">${esc(U && U.email)}</p>${MEM && MEM.no === 1 ? FB(MEM) : ""}</div></div>
     <p class="set-lbl">Profile</p><div class="set-g">
       <label class="set-row"><span>Name</span><input id="stName" value="${esc(nm)}" placeholder="First name" autocomplete="given-name"></label>
       <button class="set-row" type="button" id="invOpen"><span>Invite people<small>Your member card, link and QR code</small></span>${chev}</button>
@@ -791,6 +810,7 @@ function openSettings() { haptic(); const nm = (P && P.name) || "", init = (nm |
       <label class="set-row"><span>Lights out</span><input type="time" id="stBed" value="${esc(to24(bedT(), 1))}"></label>
       <button class="set-row" type="button" id="stAlarm"><span>Set up the alarm Shortcut again</span>${chev}</button></div>
     <p class="set-lbl">App</p><div class="set-g">
+      <button class="set-row" type="button" id="stIcon"><span>App icon<small>${esc(APPICONS[iconPick()].name)}</small></span>${chev}</button>
       <div class="set-row"><span>Haptics<small>Little taps when you check things off</small></span>${tgl("stHap", HAP)}</div>
       <div class="set-row"><span>Full animations<small>Turn off for a calmer, faster app</small></span>${tgl("stAnim", !RM)}</div></div>
     <p class="set-lbl">Account</p><div class="set-g">
@@ -1145,7 +1165,7 @@ function friendIds() { return FR2.filter(f => f.status === "accepted").map(f => 
 async function drawSocial() { const v = $("v-social"); if (!v) return;
   if (!SP) { $("socHead").innerHTML = ""; $("socBody").innerHTML = `<div class="card soc-hero"><div class="soc-orbs"><i></i><i></i><i></i></div><h2>Level up together</h2><p class="mute">Post your progress, add friends, and climb the streak leaderboard.</p><button class="btn acc big" type="button" id="spMake">Make my profile</button></div>`; return; }
   await signUrls([SP.avatar_path]);
-  $("socHead").innerHTML = `<button type="button" class="soc-me" id="spEdit">${AV(SP, "lg")}<span><b>${esc(SP.display_name || SP.username)}</b><small>@${esc(SP.username)}</small></span></button><span class="chip streakchip"><i class="flame"></i><b>${streak()}</b><span>day streak</span></span><button type="button" class="soc-inv invOpen"><svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M12 5v14M5 12h14"/></svg>Invite</button>`;
+  $("socHead").innerHTML = `<button type="button" class="soc-me" id="spEdit">${AV(SP, "lg")}<span><b>${esc(SP.display_name || SP.username)}${FB(Object.assign({}, SP, { no: MEM && MEM.no }))}</b><small>@${esc(SP.username)}</small></span></button><span class="chip streakchip"><i class="flame"></i><b>${streak()}</b><span>day streak</span></span><button type="button" class="soc-inv invOpen"><svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M12 5v14M5 12h14"/></svg>Invite</button>`;
   $("socBody").innerHTML = `<div class="seg" id="socSeg" style="--n:4"><i></i><button type="button" data-s="circles">Circles</button><button type="button" data-s="feed">Feed</button><button type="button" data-s="board">Board</button><button type="button" data-s="friends">Friends${FR2.some(f => f.status === "pending" && f.addressee === U.id) ? ' <em class="dot2"></em>' : ""}</button></div><div id="socPane"></div>`;
   socShow(socTab); }
 function socShow(t) { socTab = t; segTo($("socSeg"), ["circles", "feed", "board", "friends"].indexOf(t)); const p = $("socPane"); p.classList.remove("pane-in"); void p.offsetWidth; p.classList.add("pane-in");
@@ -1210,7 +1230,7 @@ async function drawCircle(quiet) { const p = $("socPane"); if (!p || !openCid) r
         ${m.journal ? `<div class="mjr"><small class="mute">Journal</small><p>${esc(m.journal)}</p></div>` : ""}${wk ? `<small class="mute">Last 7 days</small>${wk}` : ""}
         ${!m.checklist && !m.journal && !wk ? `<p class="mute small">${m.me ? "You're not sharing details here. Tap What I share." : "They keep the details private."}</p>` : ""}</div>` : "";
     return `<div class="mrow ${m.me ? "me" : ""} ${open ? "open" : ""}"><button type="button" class="mhead" data-mexp="${esc(m.id)}">${AV({ display_name: m.name, username: m.username, avatar_path: m.avatar }, "")}
-      <span class="mnm"><b>${esc(m.me ? "You" : m.name)}</b><small class="mute">${m.no ? "No. " + pad3(m.no) : ""}${m.role === "owner" ? " · owner" : ""}</small><span class="tags">${tags}</span></span>
+      <span class="mnm"><b>${esc(m.me ? "You" : m.name)}${FB(m)}</b><small class="mute">${m.no ? "No. " + pad3(m.no) : ""}${m.role === "owner" ? " · owner" : ""}</small><span class="tags">${tags}</span></span>
       <span class="mpct">${ringSvg(pct, 44)}<b>${m.total ? Math.round(pct * 100) : 0}%</b></span></button>${detail}</div>`; };
   p.innerHTML = `<button class="linkbtn cback" type="button" id="cBack">‹ Circles</button>
     <div class="circ-head"><div><h2>${esc(b.circle.name)}</h2><p class="mute small">${ms.length} ${ms.length === 1 ? "person" : "people"} · ${locked} locked in today</p></div><button type="button" class="soc-inv" id="cInv"><svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M12 5v14M5 12h14"/></svg>Add</button></div>
@@ -1306,7 +1326,7 @@ async function drawFeed() { const p = $("socPane"); if (!p) return;
 function renderFeed() { const f = $("feed"); if (!f) return;
   if (!FEED.length) { f.innerHTML = `<div class="card fe-empty big"><span>📸</span><b>No posts yet</b><small>Share your first progress pic, a meal or a gym clip. Add friends to see theirs.</small></div>`; return; }
   f.innerHTML = FEED.map((x, i) => { const u = SPmap[x.user_id] || {}, url = x.media_path && urlCache[x.media_path], mine = x.user_id === U.id;
-    return `<article class="post" style="--d:${Math.min(i, 6)}" data-post="${esc(x.id)}"><header>${AV(u)}<div><b>${esc(u.display_name || u.username || "Someone")}</b><small>@${esc(u.username || "")} · ${ago(x.created_at)}${x.visibility === "public" ? " · 🌎" : ""}</small></div>${liveStreak(u) ? `<span class="pstreak"><i class="flame"></i>${liveStreak(u)}</span>` : ""}</header>
+    return `<article class="post" style="--d:${Math.min(i, 6)}" data-post="${esc(x.id)}"><header>${AV(u)}<div><b>${esc(u.display_name || u.username || "Someone")}${FB(u)}</b><small>@${esc(u.username || "")} · ${ago(x.created_at)}${x.visibility === "public" ? " · 🌎" : ""}</small></div>${liveStreak(u) ? `<span class="pstreak"><i class="flame"></i>${liveStreak(u)}</span>` : ""}</header>
       ${url ? (x.media_type === "video" ? `<div class="pm-wrap"><video src="${esc(url)}" playsinline muted loop preload="metadata" controls></video></div>` : `<div class="pm-wrap" data-dbl="${esc(x.id)}"><img src="${esc(url)}" alt="" loading="lazy"><i class="bigheart"></i></div>`) : ""}
       ${x.caption ? `<p class="cap2">${esc(x.caption)}</p>` : ""}
       <footer><button type="button" class="lk${x._mine ? " on" : ""}" data-like="${esc(x.id)}" aria-label="Like"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>${x._likes || ""}</span></button>
@@ -1367,8 +1387,8 @@ async function drawBoard() { const p = $("socPane"); if (!p) return; const minor
   rows.forEach(r => SPmap[r.id] = r); rows = rows.map(r => Object.assign({}, r, { _s: r.id === U.id ? streak() : liveStreak(r) })).sort((a, b) => b._s - a._s || (b.best_streak || 0) - (a.best_streak || 0));
   await signUrls(rows.map(r => r.avatar_path)); if (!$("board")) return;
   const top = rows.slice(0, 3), order = [top[1], top[0], top[2]], H = [72, 100, 56];
-  $("podium").innerHTML = top.length ? order.map((r, i) => r ? `<div class="pod p${[2, 1, 3][i]}${r.id === U.id ? " me" : ""}" style="--h:${H[i]}px;--d:${[1, 0, 2][i]}">${[2, 1, 3][i] === 1 ? '<span class="crown">👑</span>' : ""}${AV(r, "lg")}<b>${esc(r.display_name || r.username)}</b><span class="pflame"><i class="flame"></i>${r._s}</span><div class="step">${[2, 1, 3][i]}</div></div>` : `<div class="pod empty"></div>`).join("") : "";
-  $("board").innerHTML = rows.length > 3 || rows.length === 0 ? (rows.length === 0 ? `<div class="card fe-empty big"><span>🏆</span><b>Nobody here yet</b><small>Add friends to race them on streaks.</small></div>` : rows.slice(3).map((r, i) => `<div class="lbr${r.id === U.id ? " me" : ""}" style="--d:${i}"><span class="rk">${i + 4}</span>${AV(r)}<div><b>${esc(r.display_name || r.username)}</b><small>@${esc(r.username)} · best ${r.best_streak || 0}</small></div><span class="pflame"><i class="flame"></i>${r._s}</span></div>`).join(""))
+  $("podium").innerHTML = top.length ? order.map((r, i) => r ? `<div class="pod p${[2, 1, 3][i]}${r.id === U.id ? " me" : ""}" style="--h:${H[i]}px;--d:${[1, 0, 2][i]}">${[2, 1, 3][i] === 1 ? '<span class="crown">👑</span>' : ""}${AV(r, "lg")}<b>${esc(r.display_name || r.username)}</b>${FB(r)}<span class="pflame"><i class="flame"></i>${r._s}</span><div class="step">${[2, 1, 3][i]}</div></div>` : `<div class="pod empty"></div>`).join("") : "";
+  $("board").innerHTML = rows.length > 3 || rows.length === 0 ? (rows.length === 0 ? `<div class="card fe-empty big"><span>🏆</span><b>Nobody here yet</b><small>Add friends to race them on streaks.</small></div>` : rows.slice(3).map((r, i) => `<div class="lbr${r.id === U.id ? " me" : ""}" style="--d:${i}"><span class="rk">${i + 4}</span>${AV(r)}<div><b>${esc(r.display_name || r.username)}${FB(r)}</b><small>@${esc(r.username)} · best ${r.best_streak || 0}</small></div><span class="pflame"><i class="flame"></i>${r._s}</span></div>`).join(""))
     : (lbScope === "friends" && rows.length < 3 ? `<p class="mute small" style="text-align:center;margin-top:12px">Add friends to fill the board.</p>` : ""); }
 document.addEventListener("click", e => { const b = e.target.closest("#lbSeg button"); if (b) { haptic(); lbScope = b.dataset.l; drawBoard(); } });
 /* friends */
@@ -1379,7 +1399,7 @@ async function drawFriends() { const p = $("socPane"); if (!p) return;
   if (!$("fList")) return; const inc = FR2.filter(f => f.status === "pending" && f.addressee === U.id), out = FR2.filter(f => f.status === "pending" && f.requester === U.id), acc = FR2.filter(f => f.status === "accepted");
   $("fReq").innerHTML = (inc.length ? `<h3 class="fh">Requests <em class="cnt">${inc.length}</em></h3>` + inc.map(f => frow(SPmap[f.requester], `<button class="btn acc sm" type="button" data-acc="${f.id}">Accept</button><button class="btn ghost sm" type="button" data-dec="${f.id}">✕</button>`)).join("") : "") + (out.length ? `<h3 class="fh">Sent</h3>` + out.map(f => frow(SPmap[f.addressee], `<button class="btn ghost sm" type="button" data-dec="${f.id}">Cancel</button>`)).join("") : "");
   $("fList").innerHTML = acc.length ? acc.map(f => { const o = SPmap[f.requester === U.id ? f.addressee : f.requester]; return frow(o, `<span class="pflame"><i class="flame"></i>${liveStreak(o)}</span><button class="btn text sm" type="button" data-unf="${f.id}">Remove</button>`); }).join("") : `<div class="card fe-empty"><span>🤝</span><b>No friends yet</b><small>Search their username above and send a request.</small></div>`; }
-const frow = (u, right) => `<div class="frow">${AV(u || {})}<div><b>${esc((u && (u.display_name || u.username)) || "Someone")}</b><small>@${esc((u && u.username) || "")}${u && u.bio ? " · " + esc(u.bio) : ""}</small></div><div class="fr-r">${right}</div></div>`;
+const frow = (u, right) => `<div class="frow">${AV(u || {})}<div><b>${esc((u && (u.display_name || u.username)) || "Someone")}${FB(u)}</b><small>@${esc((u && u.username) || "")}${u && u.bio ? " · " + esc(u.bio) : ""}</small></div><div class="fr-r">${right}</div></div>`;
 let fqT = null;
 document.addEventListener("input", e => { if (e.target.id !== "fQ") return; clearTimeout(fqT); const q = e.target.value.trim().toLowerCase().replace(/[^a-z0-9_.]/g, "");
   fqT = setTimeout(async () => { if (q.length < 2) { $("fRes").innerHTML = ""; return; } const { data } = await sb.from("social_profiles").select("*").ilike("username", q + "%").limit(10); const rows = (data || []).filter(x => x.id !== U.id); rows.forEach(x => SPmap[x.id] = x); await signUrls(rows.map(r => r.avatar_path));
@@ -1492,7 +1512,7 @@ function makeDemo() {
     return api; }
   const rpc = async (name, args) => { await wait(250);
     if (name === "check_invite") { const c = String((args && args.c) || "").toUpperCase(); return { data: c === "BADBAD" ? { ok: false } : { ok: true, by: "Maya", no: 12 }, error: null }; }
-    if (name === "my_membership") return { data: { no: 7, code: "SAM7KX", joined: new Date().toISOString(), by: "Maya", people: [{ no: 31, at: new Date(Date.now() - 864e5).toISOString(), name: "Kai", username: "kai.glow" }, { no: 44, at: new Date(Date.now() - 3600e3).toISOString(), name: "Lena", username: "lena" }] }, error: null };
+    if (name === "my_membership") return { data: { no: location.search.includes("founder") ? 1 : 7, code: "SAM7KX", joined: new Date().toISOString(), by: "Maya", people: [{ no: 31, at: new Date(Date.now() - 864e5).toISOString(), name: "Kai", username: "kai.glow" }, { no: 44, at: new Date(Date.now() - 3600e3).toISOString(), name: "Lena", username: "lena" }] }, error: null };
     const cs = db.demo_circles = db.demo_circles || [], dd = n => { const x = new Date(); x.setDate(x.getDate() + n); return dkey(x); };
     if (name === "my_circles") return { data: cs.map(c => ({ id: c.id, name: c.name, code: c.code, mine: true, count: c.members.length, locked: c.members.filter(m => m.done >= 4).length, faces: c.members.map(m => ({ name: m.name, username: m.username })), pact: c.pact ? { title: c.pact.title, starts: c.pact.starts, ends: c.pact.ends } : null })), error: null };
     if (name === "create_circle") { const c = { id: "c" + Date.now(), name: args.n, code: "CIR" + String(Date.now()).slice(-3), members: [

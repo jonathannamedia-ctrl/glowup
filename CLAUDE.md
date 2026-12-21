@@ -28,3 +28,8 @@
 - Pact sign = hold #pSign 1.2s -> insert pact_signs. Journal text lives in D[k].note (Today card #jrIn, autosaves).
 - Install guide (#instOv): iOS Safari 3 steps; iOS in-app browsers get x-safari- link + copy; Android in-app gets intent:// to Chrome; Android Chrome uses beforeinstallprompt. ?install forces it. manifest has no start_url so ?join=/&circle= carry into the installed app.
 - Invite links: joinUrl(code)+"&circle="+circleCode auto-joins the circle after signup (gu_circle).
+
+## v2.7: Founder badge, app icon picker, layout pass
+- supabase/founder.sql (RAN): social_profiles.founder set ONLY by trigger sp_founder (true when members.member_no = 1). FB(u) renders the badge; isFounder checks u.founder or u.no === 1. Founder member card = .mcard.fnd (graphite + lime, shine).
+- App icon: icons/{lime,dark,light,mono}-{180,192,512}.png, manifest-{dark,light,mono}.json (manifest.json = lime). localStorage gu_icon (lime|dark|light|mono|auto); inline head script swaps #lnkTouch/#lnkFav/#lnkMan. iOS locks the icon at Add to Home Screen, so switching = re-add. Picker: Settings > App icon (#stIcon, APPICONS).
+- Layout: html/body overflow-x clip (aura was making the page 20px too wide), Today chips are a 3-col grid (.chips.tchips), navy leftovers recolored graphite, water + button lime. Demo: ?demo&founder makes you member No. 1.
