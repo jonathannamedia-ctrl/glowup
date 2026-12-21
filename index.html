@@ -14,7 +14,7 @@
 <title>Wakora Lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<script>window.BUILD="1797878433";</script>
+<script>window.BUILD="1797879321";</script>
 <style>
 :root{color-scheme:dark;--bg:#0c0d0c;--card:#141614;--card2:#1b1e1a;--line:#262a24;--ink:#f1f3ec;--mute:#8d8c88;--acc:#c6f432;--acc2:#ddff7a;--hot:#ff6a4d;--ok:#8fd6ae;--warn:#ffc45a;--ease:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -250,7 +250,7 @@ body.booting .screen{transform:scale(.965)}
     <h1 class="st" style="--d:.04s" id="authTitle">Welcome back.</h1>
     <p class="auth-sub st" style="--d:.09s" id="authSub">Sign in to pick up where you left off.</p>
     <form id="loginForm" novalidate>
-      <div class="fl st" style="--d:.12s" id="flInvite" hidden><input id="liInvite" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="12" placeholder=" "><label for="liInvite">Invite code</label></div>
+      <div class="fl st" style="--d:.12s" id="flInvite" hidden><input id="liInvite" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="12" placeholder=" "><label for="liInvite">Invite code</label><button type="button" class="paste" id="invPaste">Paste</button></div>
       <p class="inv-note" id="invNote" hidden></p>
       <div class="fl st" style="--d:.14s" id="flEmail"><input id="liEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder=" "><label for="liEmail">Email</label></div>
       <div class="fl st" style="--d:.19s" id="flPass"><input id="liPass" type="password" autocomplete="current-password" placeholder=" "><label for="liPass">Password</label>
@@ -663,6 +663,72 @@ div.seg i{width:calc((100% - 8px) / var(--n,2));transition:transform .5s var(--s
 .inv-ppl{margin-top:18px}.inv-ppl .row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.inv-ppl .row:last-child{border:0}.inv-ppl .no{margin-left:auto;font-weight:700;color:var(--acc)}
 .soc-inv{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:99px;background:var(--acc);color:#121412;font-weight:700;font-size:13px;border:0}
 </style>
+<style>
+/* v2.6 circles + pacts + journal */
+.circc{display:block;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.cc-row{display:flex;align-items:center;justify-content:space-between;gap:14px}.cc-row b{display:block;font-size:17px;margin:2px 0 4px}
+.cc-go{padding:8px 14px;border-radius:99px;background:var(--acc);color:#121412;font-weight:700;font-size:13px}
+.faces{display:inline-flex;align-items:center}.faces .av{margin-left:-8px;border:2px solid var(--card)}.faces .av:first-child{margin-left:0}
+.av.sm{width:28px;height:28px;font-size:12px}.av.more{background:var(--card2);color:var(--mute)}
+.jr textarea{width:100%;background:transparent;border:0;color:var(--ink);font:inherit;font-size:16px;resize:vertical;min-height:72px;outline:none;padding:6px 0 0}
+.jr-h{display:flex;justify-content:space-between;align-items:center}
+.circ-hero{text-align:center;padding:28px 20px}.circ-hero p{max-width:420px;margin:8px auto 18px}
+.circ-orbit{position:relative;width:120px;height:120px;margin:0 auto 14px}.circ-orbit b{position:absolute;inset:44px;border-radius:50%;background:var(--acc);box-shadow:0 0 40px rgba(198,244,50,.5)}
+.circ-orbit i{position:absolute;inset:0;border:2px solid rgba(198,244,50,.35);border-radius:50%;animation:orb 9s linear infinite}.circ-orbit i::after{content:"";position:absolute;top:-6px;left:50%;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#f1f3ec}
+.circ-orbit i:nth-child(2){inset:16px;animation-duration:6s;animation-direction:reverse}.circ-orbit i:nth-child(3){inset:30px;animation-duration:4s;border-color:transparent}
+@keyframes orb{to{transform:rotate(360deg)}}
+.circ-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.circ-acts .btn{min-height:48px}
+.circ{display:block;width:100%;text-align:left;color:inherit;font:inherit;margin-bottom:12px;animation:stIn .6s var(--spring) both;cursor:pointer}
+.circ-top{display:flex;justify-content:space-between;align-items:center;gap:10px}.circ-top b{font-size:18px}
+.circ-stat{display:flex;flex-direction:column;gap:2px;margin:10px 0 10px;font-size:14px}.circ-stat .locked b{color:var(--acc)}
+.circ-bar,.pact-bar{height:6px;border-radius:99px;background:var(--card2);overflow:hidden}.circ-bar i,.pact-bar i{display:block;height:100%;background:linear-gradient(90deg,#a6cb33,#ddff7a);border-radius:99px;transition:width .8s var(--spring)}
+.cback{margin:0 0 10px;color:var(--acc2)}
+.circ-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}.circ-head h2{margin:0}
+.pact{position:relative;overflow:hidden;border-color:rgba(198,244,50,.35);background:linear-gradient(160deg,rgba(198,244,50,.10),var(--card) 55%)}
+.pact.empty{background:var(--card);border-style:dashed}
+.pact-k{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--acc);font-weight:700}.pact h3{margin:6px 0 8px;font-size:22px}
+.pact-rules{margin:0 0 14px;padding-left:20px;color:var(--ink)}.pact-rules li{margin:4px 0}
+.pact-sig{display:flex;align-items:center;gap:4px;margin:12px 0 4px;flex-wrap:wrap}.pact-sig .sig{opacity:.35;filter:grayscale(1);transition:.4s}.pact-sig .sig.on{opacity:1;filter:none}.pact-sig .mute{margin-left:8px}
+.signbtn{position:relative;overflow:hidden;margin-top:10px;user-select:none;-webkit-user-select:none;touch-action:none}
+.signbtn .fill{position:absolute;inset:0;background:#f1f3ec;transform:scaleX(0);transform-origin:left;transition:transform .25s}
+.signbtn.holding .fill{transform:scaleX(1);transition:transform 1.2s linear}.signbtn .bl{position:relative}
+.signbtn.done{background:#f1f3ec}.signbtn.done .bl::before{content:"✓ "}
+.mlist{display:flex;flex-direction:column;gap:8px}
+.mrow{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;animation:stIn .5s var(--spring) both}.mrow.me{border-color:rgba(198,244,50,.3)}
+.mhead{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.mnm{flex:1;display:flex;flex-direction:column;gap:2px}.mnm small{font-size:12px}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.tg{font-size:11px;padding:3px 8px;border-radius:99px;background:var(--card2);color:var(--mute);display:inline-flex;align-items:center;gap:4px}.tg.on{color:#121412;background:var(--acc)}.tg .flame{width:9px;height:11px}
+.mpct{position:relative;width:44px;height:44px;flex-shrink:0}.mpct b{position:absolute;inset:0;display:grid;place-items:center;font-size:11px}
+.mdet{padding:0 14px 14px;animation:paneIn .4s var(--spring) both}.mcl{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:14px;color:var(--mute)}.mcl .ok{color:var(--ink)}
+.mjr{background:var(--card2);border-radius:12px;padding:10px 12px;margin-bottom:10px}.mjr p{margin:4px 0 0;white-space:pre-wrap}
+.wk{display:flex;align-items:flex-end;gap:6px;height:46px;margin-top:6px}.wk i{flex:1;background:#2a2f27;border-radius:4px}.wk i.on{background:var(--acc)}
+.rule-in{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:12px;color:var(--ink);font:inherit;padding:12px;margin-bottom:8px}
+.linkbtn.danger{color:var(--hot)}
+button.chip{font:inherit;color:inherit;cursor:pointer}.chip.on{background:var(--acc);color:#121412;border-color:transparent}
+.sheet .chips{justify-content:flex-start}
+</style>
+<style>
+/* v2.6 install guide */
+#instOv{position:fixed;inset:0;z-index:90;background:rgba(8,9,8,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);display:flex;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .35s}
+#instOv.on{opacity:1}#instOv[hidden]{display:none}
+.inst-card{width:min(100%,520px);background:var(--card);border:1px solid var(--line);border-radius:30px 30px 0 0;padding:26px 22px calc(env(safe-area-inset-bottom) + 22px);transform:translateY(40px);transition:transform .5s var(--spring);display:flex;flex-direction:column;gap:12px;max-height:94vh;overflow:auto}
+#instOv.on .inst-card{transform:none}
+.inst-card h2{margin:4px 0 0;font-size:30px}.inst-card p{margin:0}
+.inst-icon{display:flex;flex-direction:column;align-items:center;gap:8px;margin:0 auto 6px}.inst-icon img{width:84px;height:84px;border-radius:20px;box-shadow:0 18px 40px rgba(198,244,50,.25);animation:instBob 3s ease-in-out infinite}.inst-icon span{font-size:13px;color:var(--mute)}
+@keyframes instBob{50%{transform:translateY(-6px) rotate(-2deg)}}
+.inst-steps{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.inst-steps li{display:flex;gap:12px;align-items:flex-start;background:var(--card2);border:1px solid var(--line);border-radius:16px;padding:12px 14px;animation:stIn .6s var(--spring) both}
+.inst-steps li:nth-child(2){animation-delay:.12s}.inst-steps li:nth-child(3){animation-delay:.24s}
+.inst-steps .n{flex-shrink:0;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#121412;font-weight:800;display:grid;place-items:center;font-size:14px}
+.inst-steps small{display:block;color:var(--mute);margin-top:2px}.inst-steps .ic{width:18px;height:18px;vertical-align:-3px;color:var(--acc)}
+.inst-arrow{display:flex;justify-content:center}.inst-arrow svg{width:34px;height:34px;fill:none;stroke:var(--acc);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;animation:instDown 1.2s ease-in-out infinite}
+@keyframes instDown{50%{transform:translateY(8px)}}
+.inst-warn{background:rgba(255,106,77,.12);border:1px solid rgba(255,106,77,.35);color:#ffb7a6;border-radius:14px;padding:12px 14px;font-size:14px}
+.inst-code{display:flex;align-items:center;gap:10px;background:var(--card2);border:1px dashed rgba(198,244,50,.4);border-radius:14px;padding:10px 14px}.inst-code span{font-size:12px;color:var(--mute)}.inst-code b{flex:1;letter-spacing:.24em;font-size:18px}
+a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.inst-banner{display:flex;align-items:center;gap:12px;padding:12px 14px}.inst-banner img{width:40px;height:40px;border-radius:10px}.inst-banner span{flex:1;display:flex;flex-direction:column}.inst-banner b{font-size:14px}
+.fl .paste{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:var(--card2);border:1px solid var(--line);color:var(--acc);border-radius:10px;padding:7px 10px;font:inherit;font-size:13px;font-weight:600}
+</style>
 <!-- ============ APP ============ -->
 <style>
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
@@ -865,6 +931,7 @@ div.seg i{width:calc((100% - 8px) / var(--n,2));transition:transform .5s var(--s
       <span class="chip">Next: <b id="nextW">Workout A</b></span>
     </div>
     <div class="card now" id="nowCard"><span class="dot"></span><div><div class="kicker" id="nowTime">Now</div><b id="nowWhat">…</b><div class="mute small" id="nowNext"></div></div></div>
+    <button class="card circc" id="circleCard" type="button"></button>
     <div class="card foodc" id="foodCard">
       <div class="fc-top"><div class="kicker">Food</div><button class="linkbtn" type="button" id="fcOpen">See log ›</button></div>
       <div class="fc-row"><div class="cring"><svg viewBox="0 0 120 120" data-calring><circle class="bg" cx="60" cy="60" r="50"/><circle class="fg" cx="60" cy="60" r="50" pathLength="100"/></svg><div class="cr-t"><b data-calnum>0</b><small data-callbl>cal left</small></div></div><div class="macros" data-macros></div></div>
@@ -878,6 +945,7 @@ div.seg i{width:calc((100% - 8px) / var(--n,2));transition:transform .5s var(--s
     <div class="card alarm" id="alarmCard"><div><div class="kicker">Wake-up alarm</div><b class="altime" id="alTime">–</b><div class="mute small" id="alBed"></div></div>
       <div class="al-r"><button class="btn acc sm" id="alSet" type="button"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 10v3l2 2M5 4L2 7M19 4l3 3"/></svg>Set alarm</button><button class="btn ghost sm" id="alAI" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/></svg>Ask AI</button></div></div>
     <div id="list"></div>
+    <div class="card jr"><div class="jr-h"><div class="kicker">Journal</div><small class="mute" id="jrSaved"></small></div><textarea id="jrIn" rows="3" maxlength="1500" placeholder="How did today go? Wins, lessons, what's next."></textarea></div>
   </section>
 
   <section class="view" id="v-plan">
@@ -969,7 +1037,7 @@ div.seg i{width:calc((100% - 8px) / var(--n,2));transition:transform .5s var(--s
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1797878433"></script>
-<script src="app.js?v=1797878433"></script>
+<script src="config.js?v=1797879321"></script>
+<script src="app.js?v=1797879321"></script>
 </body>
 </html>

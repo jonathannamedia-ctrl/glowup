@@ -148,11 +148,11 @@ async function boot() {
 }
 function enter(how) { if (!P || !P.plan) { startOnboarding(P && P.answers, how || 1); return; }
   if (P.answers && /^A starter plan built on the basics/.test(P.plan.summary || "")) { const hs = P.plan.habits; P.plan = starterPlan(P.answers, P.plan); if (Array.isArray(hs) && hs.length) P.plan.habits = hs; saveProfile(); }
-  show("appScreen", how); drawAll(); }
+  show("appScreen", how); drawAll(); setTimeout(() => { loadCircles(); pendingCircle(); if (!MEM) loadMembership(); }, 900); }
 
 /* ---------- welcome ---------- */
 let carT = null, carI = 0, carHeld = false;
-function showWelcome(how) { show("welScreen", how); setSlide(0, true); clearInterval(carT); carHeld = false;
+function showWelcome(how) { show("welScreen", how); maybeInstall(); setSlide(0, true); clearInterval(carT); carHeld = false;
   carT = setInterval(() => { if (!carHeld && !$("welScreen").hidden) setSlide((carI + 1) % 3); }, 6500); }
 function setSlide(i, jump) { const car = $("welCar"); carI = i;
   car.scrollTo({ left: i * car.clientWidth, behavior: jump || RM ? "auto" : "smooth" }); markSlide(i); }
@@ -169,6 +169,7 @@ const JOIN = (() => { const m = (location.search + location.hash).match(/[?&#]jo
   if (m) { try { localStorage.setItem("gu_join", m[1].toUpperCase()); } catch (e) {} }
   try { return localStorage.getItem("gu_join") || ""; } catch (e) { return ""; } })();
 if (JOIN && $("welStart")) $("welStart").textContent = "Accept your invite";
+(() => { const m = (location.search + location.hash).match(/[?&#]circle=([A-Za-z0-9]{4,12})/); if (m) { try { localStorage.setItem("gu_circle", m[1].toUpperCase()); } catch (e) {} } })();
 let invT, INVOK = null;
 async function checkInv() { const c = $("liInvite").value.trim().toUpperCase(), n = $("invNote");
   INVOK = null; n.className = "inv-note"; n.hidden = !SIGNUP;
@@ -208,6 +209,53 @@ document.addEventListener("click", async e => {
   if (e.target.closest("#invQr")) { const slot = $("qrSlot"); if (slot.innerHTML) { slot.innerHTML = ""; return; }
     try { await loadQrLib(); const q = window.qrcode(0, "M"); q.addData(INVURL); q.make(); slot.innerHTML = `<div class="qrbox">${q.createSvgTag({ cellSize: 6, margin: 0, scalable: true })}</div><p class="mute small" style="text-align:center">Let them scan it with their camera</p>`; haptic("ok"); }
     catch (er) { toast("Couldn't load the QR code. Share the link instead.", 1); } } });
+
+
+/* ---------- frictionless install ---------- */
+const UA = navigator.userAgent || "";
+const IOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/.test(UA);
+const INAPP = /Instagram|FBAN|FBAV|FB_IAB|TikTok|musical_ly|Bytedance|Snapchat|Line\/|Twitter|LinkedInApp|GSA\/|Pinterest|Discord/.test(UA);
+const STANDALONE = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+const FORCE_INST = /[?&]install/.test(location.search);
+let BIP = null; addEventListener("beforeinstallprompt", e => { e.preventDefault(); BIP = e; const b = $("instGo"); if (b) b.hidden = false; });
+addEventListener("appinstalled", () => { closeInstall(); toast("Installed. Open Wakora Lab from your Home Screen."); });
+const needsInstall = () => FORCE_INST || ((IOS || ANDROID) && !STANDALONE);
+const SHARE_IC = '<svg class="ic" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+const PLUS_IC = '<svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
+function installHtml() { const url = location.href, code = JOIN;
+  const head = `<div class="inst-icon"><img src="icon-192.png" alt=""><span>Wakora Lab</span></div><h2>Get the app</h2><p class="mute">No App Store, nothing to download. It goes right on your Home Screen and opens full screen like any other app.</p>`;
+  const codeBox = code ? `<div class="inst-code"><span>Your invite code</span><b>${esc(code)}</b><button class="linkbtn" type="button" id="instCopy">Copy</button></div>` : "";
+  let body;
+  if (INAPP && IOS) body = `<div class="inst-warn">You opened this inside another app. Those can't install apps, so open it in Safari first.</div>
+      <a class="btn acc big" id="instSafari" href="x-safari-${esc(url)}">Open in Safari</a>
+      <p class="mute small" style="text-align:center">Didn't open? Tap <b>•••</b> or the compass icon, then <b>Open in browser</b>.</p><button class="btn" type="button" id="instLink">Copy link</button>`;
+  else if (INAPP && ANDROID) body = `<div class="inst-warn">You opened this inside another app. Open it in Chrome to install.</div>
+      <a class="btn acc big" href="intent://${esc(url.replace(/^https?:\/\//, ""))}#Intent;scheme=https;package=com.android.chrome;end">Open in Chrome</a><button class="btn" type="button" id="instLink">Copy link</button>`;
+  else if (IOS) body = `<ol class="inst-steps">
+      <li><span class="n">1</span><span>Tap <b>Share</b> ${SHARE_IC} in Safari's bar<small>On newer iPhones tap <b>•••</b> first, then Share</small></span></li>
+      <li><span class="n">2</span><span>Scroll down, tap <b>Add to Home Screen</b> ${PLUS_IC}</span></li>
+      <li><span class="n">3</span><span>Tap <b>Add</b>, then open <b>Wakora Lab</b> from your Home Screen</span></li></ol>
+      <div class="inst-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>`;
+  else body = `<button class="btn acc big" type="button" id="instGo"${BIP ? "" : " hidden"}>Install Wakora Lab</button>
+      <ol class="inst-steps"${BIP ? " hidden" : ""} id="instManual"><li><span class="n">1</span><span>Tap <b>⋮</b> in Chrome</span></li><li><span class="n">2</span><span>Tap <b>Install app</b> or <b>Add to Home screen</b></span></li><li><span class="n">3</span><span>Open <b>Wakora Lab</b> from your Home Screen</span></li></ol>`;
+  return `<div class="inst-card">${head}${codeBox}${body}<button class="linkbtn" type="button" id="instSkip">Continue in the browser instead</button></div>`; }
+function openInstall() { let ov = $("instOv"); if (!ov) { ov = document.createElement("div"); ov.id = "instOv"; document.body.appendChild(ov); }
+  ov.innerHTML = installHtml(); ov.hidden = false; requestAnimationFrame(() => ov.classList.add("on")); }
+function closeInstall() { const ov = $("instOv"); if (!ov) return; ov.classList.remove("on"); setTimeout(() => { ov.hidden = true; }, 350); }
+function maybeInstall() { if (!needsInstall()) return; try { if (sessionStorage.getItem("gu_inst_skip")) return; } catch (e) {} setTimeout(openInstall, 700); }
+document.addEventListener("click", async e => {
+  if (e.target.closest("#instSkip")) { haptic(); try { sessionStorage.setItem("gu_inst_skip", "1"); } catch (er) {} closeInstall(); }
+  if (e.target.closest("#instCopy")) { try { await navigator.clipboard.writeText(JOIN); haptic("ok"); toast("Code copied"); } catch (er) {} }
+  if (e.target.closest("#instLink")) { try { await navigator.clipboard.writeText(location.href); haptic("ok"); toast("Link copied. Paste it in Safari or Chrome."); } catch (er) { toast(location.href); } }
+  if (e.target.closest("#instGo") && BIP) { haptic(); BIP.prompt(); try { await BIP.userChoice; } catch (er) {} BIP = null; }
+  if (e.target.closest("#instOpen, .instOpen")) { haptic(); openInstall(); }
+  if (e.target.closest("#instBannerX")) { try { localStorage.setItem("gu_inst_banner", "x"); } catch (er) {} const b = $("instBanner"); if (b) b.remove(); }
+  if (e.target.closest("#invPaste")) { try { const t = (await navigator.clipboard.readText() || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12); if (t) { $("liInvite").value = t; checkInv(); haptic("ok"); } } catch (er) { toast("Couldn't read the clipboard. Type the code instead.", 1); } } });
+function drawInstallBanner() { const host = $("v-today"); if (!host || $("instBanner") || !needsInstall()) return; try { if (localStorage.getItem("gu_inst_banner")) return; } catch (e) {}
+  const b = document.createElement("div"); b.className = "card inst-banner"; b.id = "instBanner";
+  b.innerHTML = `<img src="icon-192.png" alt=""><span><b>Put Wakora Lab on your Home Screen</b><small class="mute">Opens full screen, like a real app</small></span><button class="btn acc sm instOpen" type="button">Add</button><button class="linkbtn" type="button" id="instBannerX" aria-label="Dismiss">✕</button>`;
+  const at = $("circleCard"); host.insertBefore(b, at || host.children[2] || null); }
 
 /* ---------- auth ---------- */
 let SIGNUP = false;
@@ -608,9 +656,9 @@ $("sheetBg").addEventListener("click", closeSheet);
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
 $("meBtn").addEventListener("click", () => openSettings());
 document.addEventListener("click", async e => { if (e.target.closest("#rebuild")) { closeSheet(); startOnboarding(P && P.answers); }
-  if (e.target.closest("#signout")) { closeSheet(); await sb.auth.signOut(); try { localStorage.removeItem(cacheKey()); } catch (er) {} U = null; P = null; D = {}; W = []; PR = []; CH = []; CI = []; SP = null; FR2 = []; FEED = []; MEM = null; showWelcome("up"); } });
+  if (e.target.closest("#signout")) { closeSheet(); await sb.auth.signOut(); try { localStorage.removeItem(cacheKey()); } catch (er) {} U = null; P = null; D = {}; W = []; PR = []; CH = []; CI = []; SP = null; FR2 = []; FEED = []; MEM = null; CIRCS = null; CIRC = null; openCid = null; showWelcome("up"); } });
 
-function drawAll() { document.body.classList.toggle("calm", RM); today = dkey(nowDay()); sel = today; drawHead(); drawList(); drawRing(true); drawNow(); drawAlarm(); drawPlan(); drawThread(); drawProducts(); drawCI(); drawW(); drawHustle(); drawWater(); drawFood(); if (!DEMO || true) loadSocial().then(() => { syncStreak(); if (location.hash === "#social") drawSocial(); }).catch(() => {});
+function drawAll() { setTimeout(drawJournal, 0); setTimeout(drawInstallBanner, 1200); document.body.classList.toggle("calm", RM); today = dkey(nowDay()); sel = today; drawHead(); drawList(); drawRing(true); drawNow(); drawAlarm(); drawPlan(); drawThread(); drawProducts(); drawCI(); drawW(); drawHustle(); drawWater(); drawFood(); if (!DEMO || true) loadSocial().then(() => { syncStreak(); if (location.hash === "#social") drawSocial(); }).catch(() => {});
   $("timeline").innerHTML = (plan().timeline || []).map(r => `<div class="row"><b>${esc(r.when)}</b><span>${esc(r.what)}</span></div>`).join(""); }
 
 /* ---------- times ---------- */
@@ -1084,7 +1132,7 @@ document.addEventListener("click", e => { const ck = e.target.closest(".ingck");
   const ml = e.target.closest("#mealLog"); if (ml) { const x = mealOf(ml.dataset.id); if (x) { logFood(sel, entryOf(x, "preset", ml.dataset.id)); closeSheet(); toast("Logged " + x.name); } } });
 
 /* ---------- social: profile, feed, leaderboard, friends ---------- */
-let SP = null, SPmap = {}, FEED = [], FR2 = [], socTab = "feed", lbScope = "friends", urlCache = {};
+let SP = null, SPmap = {}, FEED = [], FR2 = [], socTab = "circles", lbScope = "friends", urlCache = {};
 const AV = (p, cls) => { const u = p && p.avatar_path && urlCache[p.avatar_path]; const n = ((p && (p.display_name || p.username)) || "?").trim().charAt(0).toUpperCase(); return u ? `<img class="av ${cls || ""}" src="${esc(u)}" alt="">` : `<span class="av ${cls || ""}">${esc(n)}</span>`; };
 async function signUrls(paths) { paths = [...new Set(paths.filter(p => p && !urlCache[p]))]; if (!paths.length) return;
   try { const { data } = await sb.storage.from("social").createSignedUrls(paths, 3600 * 6); (data || []).forEach(d => { if (d.signedUrl) urlCache[d.path] = d.signedUrl; }); } catch (e) {} }
@@ -1098,10 +1146,10 @@ async function drawSocial() { const v = $("v-social"); if (!v) return;
   if (!SP) { $("socHead").innerHTML = ""; $("socBody").innerHTML = `<div class="card soc-hero"><div class="soc-orbs"><i></i><i></i><i></i></div><h2>Level up together</h2><p class="mute">Post your progress, add friends, and climb the streak leaderboard.</p><button class="btn acc big" type="button" id="spMake">Make my profile</button></div>`; return; }
   await signUrls([SP.avatar_path]);
   $("socHead").innerHTML = `<button type="button" class="soc-me" id="spEdit">${AV(SP, "lg")}<span><b>${esc(SP.display_name || SP.username)}</b><small>@${esc(SP.username)}</small></span></button><span class="chip streakchip"><i class="flame"></i><b>${streak()}</b><span>day streak</span></span><button type="button" class="soc-inv invOpen"><svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M12 5v14M5 12h14"/></svg>Invite</button>`;
-  $("socBody").innerHTML = `<div class="seg" id="socSeg" style="--n:3"><i></i><button type="button" data-s="feed">Feed</button><button type="button" data-s="board">Leaderboard</button><button type="button" data-s="friends">Friends${FR2.some(f => f.status === "pending" && f.addressee === U.id) ? ' <em class="dot2"></em>' : ""}</button></div><div id="socPane"></div>`;
+  $("socBody").innerHTML = `<div class="seg" id="socSeg" style="--n:4"><i></i><button type="button" data-s="circles">Circles</button><button type="button" data-s="feed">Feed</button><button type="button" data-s="board">Board</button><button type="button" data-s="friends">Friends${FR2.some(f => f.status === "pending" && f.addressee === U.id) ? ' <em class="dot2"></em>' : ""}</button></div><div id="socPane"></div>`;
   socShow(socTab); }
-function socShow(t) { socTab = t; segTo($("socSeg"), ["feed", "board", "friends"].indexOf(t)); const p = $("socPane"); p.classList.remove("pane-in"); void p.offsetWidth; p.classList.add("pane-in");
-  if (t === "feed") drawFeed(); if (t === "board") drawBoard(); if (t === "friends") drawFriends(); }
+function socShow(t) { socTab = t; segTo($("socSeg"), ["circles", "feed", "board", "friends"].indexOf(t)); const p = $("socPane"); p.classList.remove("pane-in"); void p.offsetWidth; p.classList.add("pane-in");
+  if (t === "circles") drawCircles(); if (t === "feed") drawFeed(); if (t === "board") drawBoard(); if (t === "friends") drawFriends(); }
 document.addEventListener("click", e => { const b = e.target.closest("#socSeg button"); if (b) { haptic(); socShow(b.dataset.s); }
   if (e.target.closest("#spMake,#spEdit")) openProfileEdit(); });
 /* profile */
@@ -1125,6 +1173,122 @@ document.addEventListener("click", async e => {
     SP = Object.assign({}, SP, row); SPmap[SP.id] = SP; closeSheet(); haptic("ok"); toast(SP ? "Profile saved" : "Welcome in"); drawSocial(); }
   catch (er) { haptic("err"); toast(er.message, 1); } busy(sv, false); });
 function square(file, size) { return new Promise((res, rej) => { const url = URL.createObjectURL(file), im = new Image(); im.onload = () => { const s = Math.min(im.width, im.height), c = document.createElement("canvas"); c.width = c.height = size; c.getContext("2d").drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, size, size); URL.revokeObjectURL(url); const data = c.toDataURL("image/jpeg", 0.85); res({ data, b64: data.split(",")[1] }); }; im.onerror = () => rej(new Error("Couldn't read that photo")); im.src = url; }); }
+/* ---------- circles + pacts ---------- */
+let CIRCS = null, CIRC = null, openCid = null, expand = {};
+const SHARE_KEYS = [["streak", "Streak", "Your day streak"], ["checklist", "Checklist", "Which habits you've done today"], ["journal", "Journal", "Your daily journal note"], ["gym", "Gym", "Whether you trained today"], ["water", "Water", "Glasses of water today"], ["food", "Calories", "Calories you've logged today"], ["week", "Your week", "Your last 7 days as bars"]];
+const pactDay = p => { const s = kd(p.starts), e = kd(p.ends), t = kd(today); const tot = Math.round((e - s) / 864e5) + 1, n = Math.min(tot, Math.max(1, Math.round((t - s) / 864e5) + 1)); return { n, tot }; };
+const ringSvg = (pct, sz) => { const r = 15.5, c = 2 * Math.PI * r; return `<svg class="cring" viewBox="0 0 36 36" style="width:${sz || 36}px;height:${sz || 36}px;flex-shrink:0;transform:none" aria-hidden="true"><circle cx="18" cy="18" r="${r}" fill="none" stroke="#262a24" stroke-width="4"/><circle cx="18" cy="18" r="${r}" fill="none" stroke="#c6f432" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(c * Math.min(1, pct)).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 18 18)"/></svg>`; };
+const lockN = m => Math.max(1, Math.ceil((m.total || 0) * 0.8));
+async function loadCircles() { try { const { data, error } = await sb.rpc("my_circles", { d: today }); if (error) throw error; CIRCS = data || []; } catch (e) { CIRCS = CIRCS || []; } drawCircleCard(); return CIRCS; }
+function drawCircles() { const p = $("socPane"); if (!p) return;
+  if (openCid) { drawCircle(); return; }
+  if (CIRCS === null) { p.innerHTML = `<div class="skel"></div><div class="skel"></div>`; loadCircles().then(() => { if (socTab === "circles" && !openCid) drawCircles(); }); return; }
+  const actions = `<div class="circ-acts"><button class="btn acc" type="button" id="cNew"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New circle</button><button class="btn" type="button" id="cJoin">Join with code</button></div>`;
+  if (!CIRCS.length) { p.innerHTML = `<div class="card circ-hero"><div class="circ-orbit" aria-hidden="true"><i></i><i></i><i></i><b></b></div><h2>Lock in together</h2><p class="mute">Make a circle with the people you're leveling up with. You see each other's progress, make a pact, and nobody gets to fall off quietly. You pick what they can see.</p>${actions}</div>`; return; }
+  p.innerHTML = CIRCS.map((c, i) => { const pd = c.pact ? pactDay(c.pact) : null;
+    return `<button class="card circ" type="button" data-circ="${esc(c.id)}" style="animation-delay:${i * 0.06}s"><div class="circ-top"><b>${esc(c.name)}</b><span class="faces">${(c.faces || []).map(f => AV({ display_name: f.name, username: f.username, avatar_path: f.avatar }, "sm")).join("")}${c.count > 5 ? `<span class="av sm more">+${c.count - 5}</span>` : ""}</span></div>
+      <div class="circ-stat"><span class="locked"><b>${c.locked}</b> of ${c.count} locked in today</span>${pd ? `<span class="mute">${esc(c.pact.title)} · day ${pd.n}/${pd.tot}</span>` : `<span class="mute">No pact yet</span>`}</div>
+      <div class="circ-bar"><i style="width:${c.count ? Math.round(c.locked / c.count * 100) : 0}%"></i></div></button>`; }).join("") + actions; }
+async function drawCircle(quiet) { const p = $("socPane"); if (!p || !openCid) return;
+  if (!quiet) p.innerHTML = `<button class="linkbtn cback" type="button" id="cBack">‹ Circles</button><div class="skel"></div><div class="skel"></div>`;
+  let b; try { const { data, error } = await sb.rpc("circle_board", { cid: openCid, d: today }); if (error) throw error; b = data; } catch (e) { p.innerHTML = `<button class="linkbtn cback" type="button" id="cBack">‹ Circles</button><p class="mute">Couldn't load this circle.</p>`; return; }
+  if (openCid !== (b && b.circle && b.circle.id)) return; CIRC = b;
+  const ms = b.members || [], me = ms.find(m => m.me) || {}, pact = b.pact, mine = b.circle.mine;
+  const pd = pact ? pactDay(pact) : null, signed = pact ? (pact.signed || []).includes(me.id) : false;
+  const locked = ms.filter(m => m.total && m.done >= lockN(m)).length;
+  const pactHtml = pact ? `<div class="card pact"><div class="pact-k">The pact · day ${pd.n} of ${pd.tot}</div><h3>${esc(pact.title)}</h3>
+      ${(pact.rules || []).length ? `<ol class="pact-rules">${pact.rules.map(r => `<li>${esc(r)}</li>`).join("")}</ol>` : ""}
+      <div class="pact-bar"><i style="width:${Math.round(pd.n / pd.tot * 100)}%"></i></div>
+      <div class="pact-sig">${ms.map(m => `<span class="sig ${(pact.signed || []).includes(m.id) ? "on" : ""}" title="${esc(m.name)}">${AV({ display_name: m.name, username: m.username, avatar_path: m.avatar }, "sm")}</span>`).join("")}<span class="mute small">${(pact.signed || []).length} of ${ms.length} signed</span></div>
+      ${signed ? "" : `<button class="btn acc big signbtn" type="button" id="pSign"><span class="fill"></span><span class="bl">Hold to sign the pact</span></button>`}
+      ${mine ? `<button class="linkbtn" type="button" id="pNew" style="margin-top:8px">Start a new pact</button>` : ""}</div>`
+    : `<div class="card pact empty"><h3>No pact yet</h3><p class="mute small">A pact is a promise with an end date: "30 days locked in, gym 4x a week, no phone in bed". Everyone signs it. Then the app counts who kept it.</p>${mine ? `<button class="btn acc" type="button" id="pNew">Make the pact</button>` : `<p class="mute small">The circle owner starts it.</p>`}</div>`;
+  const row = m => { const pct = m.total ? m.done / m.total : 0, open = expand[m.id];
+    const tags = [m.streak != null ? `<span class="tg"><i class="flame"></i>${m.streak}</span>` : "", m.gym != null ? `<span class="tg ${m.gym ? "on" : ""}">${m.gym ? "Trained" : "No gym yet"}</span>` : "", m.water != null ? `<span class="tg">${m.water} water</span>` : "", m.cal != null ? `<span class="tg">${m.cal} cal</span>` : "", pact ? `<span class="tg">${m.kept || 0}/${pd.n} pact days</span>` : ""].join("");
+    const wk = m.week ? `<div class="wk">${m.week.map((v, i) => `<i style="height:${m.total ? Math.max(6, Math.round(v / m.total * 100)) : 6}%" class="${m.total && v >= lockN(m) ? "on" : ""}"></i>`).join("")}</div>` : "";
+    const detail = open ? `<div class="mdet">${m.checklist ? `<div class="mcl">${m.checklist.map(h => `<span class="${h.ok ? "ok" : ""}">${h.ok ? "✓" : "○"} ${esc(h.t)}</span>`).join("")}</div>` : ""}
+        ${m.journal ? `<div class="mjr"><small class="mute">Journal</small><p>${esc(m.journal)}</p></div>` : ""}${wk ? `<small class="mute">Last 7 days</small>${wk}` : ""}
+        ${!m.checklist && !m.journal && !wk ? `<p class="mute small">${m.me ? "You're not sharing details here. Tap What I share." : "They keep the details private."}</p>` : ""}</div>` : "";
+    return `<div class="mrow ${m.me ? "me" : ""} ${open ? "open" : ""}"><button type="button" class="mhead" data-mexp="${esc(m.id)}">${AV({ display_name: m.name, username: m.username, avatar_path: m.avatar }, "")}
+      <span class="mnm"><b>${esc(m.me ? "You" : m.name)}</b><small class="mute">${m.no ? "No. " + pad3(m.no) : ""}${m.role === "owner" ? " · owner" : ""}</small><span class="tags">${tags}</span></span>
+      <span class="mpct">${ringSvg(pct, 44)}<b>${m.total ? Math.round(pct * 100) : 0}%</b></span></button>${detail}</div>`; };
+  p.innerHTML = `<button class="linkbtn cback" type="button" id="cBack">‹ Circles</button>
+    <div class="circ-head"><div><h2>${esc(b.circle.name)}</h2><p class="mute small">${ms.length} ${ms.length === 1 ? "person" : "people"} · ${locked} locked in today</p></div><button type="button" class="soc-inv" id="cInv"><svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M12 5v14M5 12h14"/></svg>Add</button></div>
+    ${pactHtml}
+    <div class="set-lbl" style="display:flex;justify-content:space-between;align-items:center"><span>Today</span><button class="linkbtn" type="button" id="cShare">What I share</button></div>
+    <div class="mlist">${ms.map(row).join("")}</div>
+    ${ms.length < 2 ? `<p class="mute small" style="text-align:center">Just you so far. Tap Add to bring people in.</p>` : ""}
+    <button class="linkbtn danger" type="button" id="cLeave" style="margin:22px auto 0;display:block">${mine ? "Delete circle" : "Leave circle"}</button>`; }
+function circleInvite() { const c = CIRC && CIRC.circle; if (!c) return; const code = (MEM && MEM.code) || "";
+  INVURL = joinUrl(code) + "&circle=" + c.code;
+  openSheet(`<h3 style="margin-top:0">Add people to ${esc(c.name)}</h3><p class="mute small" style="margin-top:-6px">New people join Wakora Lab and land straight in this circle. Members already in the app can type the circle code.</p>
+    <div class="inv-link"><code>${esc(INVURL.replace(/^https?:\/\//, ""))}</code></div><p class="mute small" style="text-align:center;margin:0">circle code</p><div class="inv-code">${esc(c.code)}</div>
+    <div class="inv-btns" style="margin-top:12px"><button class="btn acc" type="button" id="invShare">Share</button><button class="btn" type="button" id="invCopy">Copy link</button><button class="btn" type="button" id="invQr">QR code</button></div><div id="qrSlot"></div>`); }
+function shareSheet() { const me = CIRC && (CIRC.members || []).find(m => m.me); if (!me) return; const s = me.share || {};
+  openSheet(`<h3 style="margin-top:0">What ${esc(CIRC.circle.name)} sees</h3><p class="mute small" style="margin-top:-6px">Only for this circle. Your % for the day always shows, so the circle knows you showed up.</p>
+    <div class="set-g">${SHARE_KEYS.map(([k, t, d]) => `<div class="set-row"><span>${t}<small>${d}</small></span>${tgl("sh_" + k, !!s[k])}</div>`).join("")}</div>`); }
+async function saveShare() { const me = CIRC && (CIRC.members || []).find(m => m.me); if (!me) return; const s = {}; SHARE_KEYS.forEach(([k]) => { const el = $("sh_" + k); s[k] = el ? el.checked : !!(me.share || {})[k]; }); me.share = s;
+  const { error } = await sb.from("circle_members").update({ share: s }).eq("circle_id", openCid).eq("user_id", U.id); if (error) toast("Couldn't save. Try again.", 1); else { haptic("ok"); drawCircle(true); } }
+const RULE_IDEAS = ["Hit 80% of my checklist every day", "Gym at least 4 times a week", "No phone in bed", "Journal every night", "Sleep by 11 PM", "No junk food on weekdays"];
+function pactSheet() { const len = [7, 14, 30, 60, 90];
+  openSheet(`<h3 style="margin-top:0">Make the pact</h3><p class="mute small" style="margin-top:-6px">Short and clear. Everyone in the circle signs it, and the app counts the days each person keeps it (80% of their checklist).</p>
+    <label class="field"><span>Name it</span><input id="pT" maxlength="60" value="30-day lock in"></label>
+    <p class="set-lbl">How long</p><div class="chips" id="pLen">${len.map(n => `<button type="button" class="chip ${n === 30 ? "on" : ""}" data-len="${n}">${n} days</button>`).join("")}</div>
+    <p class="set-lbl">The rules (up to 5)</p><div id="pRules">${[0, 1, 2].map(i => `<input class="rule-in" maxlength="80" placeholder="Rule ${i + 1}" value="${i === 0 ? esc(RULE_IDEAS[0]) : ""}">`).join("")}</div>
+    <div class="chips" style="margin-top:8px">${RULE_IDEAS.slice(1).map(r => `<button type="button" class="chip" data-rule="${esc(r)}">+ ${esc(r)}</button>`).join("")}</div>
+    <button class="btn acc big" type="button" id="pactGo" style="margin-top:16px"><span class="bl">Start the pact</span><span class="spin"></span></button>`, null, 1); }
+function circleNewSheet(join) { openSheet(join ? `<h3 style="margin-top:0">Join a circle</h3><label class="field"><span>Circle code</span><input id="cCode" maxlength="12" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.18em" placeholder="ABC123"></label><button class="btn acc big" type="button" id="cJoinGo"><span class="bl">Join</span><span class="spin"></span></button>`
+  : `<h3 style="margin-top:0">New circle</h3><p class="mute small" style="margin-top:-6px">Name it after what you're locking in on, or just your crew.</p><label class="field"><span>Circle name</span><input id="cName" maxlength="30" placeholder="e.g. 5AM Club"></label><button class="btn acc big" type="button" id="cNewGo"><span class="bl">Create circle</span><span class="spin"></span></button>`);
+  setTimeout(() => { const i = $(join ? "cCode" : "cName"); if (i) i.focus(); }, 350); }
+function openCircleView(id) { openCid = id; expand = {}; socTab = "circles"; if ($("socSeg") && location.hash === "#social") socShow("circles"); }
+function go(v) { if (location.hash !== "#" + v) location.hash = "#" + v; else if (v === "social") drawSocial(); }
+async function joinByCode(code) { const { data, error } = await sb.rpc("join_circle", { c: code }); if (error || !data || !data.ok) { toast((data && data.error) || "Couldn't join that circle.", 1); return false; }
+  haptic("ok"); toast(data.already ? "You're already in " + data.name : "You're in " + data.name); CIRCS = null; await loadCircles(); go("social"); openCircleView(data.id); return true; }
+async function pendingCircle() { let c = ""; try { c = localStorage.getItem("gu_circle") || ""; } catch (e) {} if (!c || !U) return; try { localStorage.removeItem("gu_circle"); } catch (e) {} await joinByCode(c); }
+let holdT = null;
+function startHold(b) { b.classList.add("holding"); haptic(); holdT = setTimeout(async () => { b.classList.remove("holding"); b.classList.add("done"); haptic("ok");
+  const pid = CIRC && CIRC.pact && CIRC.pact.id; if (!pid) return; const { error } = await sb.from("pact_signs").insert({ pact_id: pid, user_id: U.id });
+  if (error && !/duplicate/i.test(error.message)) { toast("Couldn't sign. Try again.", 1); b.classList.remove("done"); return; }
+  if (typeof confetti === "function") confetti(); toast("Signed. Now keep it."); setTimeout(() => drawCircle(true), 900); }, 1200); }
+function stopHold(b) { if (b && !b.classList.contains("done")) b.classList.remove("holding"); clearTimeout(holdT); }
+document.addEventListener("pointerdown", e => { const b = e.target.closest("#pSign"); if (b) { e.preventDefault(); startHold(b); } });
+["pointerup", "pointercancel", "pointerleave"].forEach(ev => document.addEventListener(ev, e => { const b = e.target.closest && e.target.closest("#pSign"); if (b || holdT) stopHold($("pSign")); }, true));
+document.addEventListener("change", e => { if (e.target.id && e.target.id.startsWith("sh_")) saveShare(); });
+document.addEventListener("click", async e => { const t = e.target;
+  const cc = t.closest("[data-circ]"); if (cc) { haptic(); openCircleView(cc.dataset.circ); return; }
+  if (t.closest("#cBack")) { haptic(); openCid = null; CIRC = null; drawCircles(); loadCircles().then(() => { if (!openCid && socTab === "circles") drawCircles(); }); return; }
+  if (t.closest("#cNew")) { haptic(); circleNewSheet(false); } if (t.closest("#cJoin")) { haptic(); circleNewSheet(true); }
+  if (t.closest("#cNewGo")) { const n = $("cName").value.trim(); if (n.length < 2) { toast("Give it a name (2+ letters).", 1); return; } const b = $("cNewGo"); busy(b, true);
+    const { data, error } = await sb.rpc("create_circle", { n }); busy(b, false); if (error) { toast(error.message || "Couldn't create it.", 1); return; }
+    closeSheet(); haptic("ok"); if (typeof confetti === "function") confetti(); CIRCS = null; await loadCircles(); openCircleView(data.id); if (!MEM) loadMembership(); }
+  if (t.closest("#cJoinGo")) { const c = $("cCode").value.trim().toUpperCase(); if (c.length < 4) return; const b = $("cJoinGo"); busy(b, true); const ok = await joinByCode(c); busy(b, false); if (ok) closeSheet(); }
+  const mx = t.closest("[data-mexp]"); if (mx) { haptic(); expand[mx.dataset.mexp] = !expand[mx.dataset.mexp]; drawCircle(true); }
+  if (t.closest("#cInv")) { haptic(); if (!MEM) await loadMembership(); circleInvite(); }
+  if (t.closest("#cShare")) { haptic(); shareSheet(); }
+  if (t.closest("#pNew")) { haptic(); pactSheet(); }
+  const lc = t.closest("#pLen .chip"); if (lc) { $("pLen").querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x === lc)); haptic(); }
+  const rc = t.closest("[data-rule]"); if (rc) { const ins = [...document.querySelectorAll(".rule-in")]; let empty = ins.find(i => !i.value.trim());
+    if (!empty && ins.length < 5) { empty = document.createElement("input"); empty.className = "rule-in"; empty.maxLength = 80; $("pRules").appendChild(empty); }
+    if (empty) { empty.value = rc.dataset.rule; rc.remove(); haptic(); } }
+  if (t.closest("#pactGo")) { const title = $("pT").value.trim(); if (title.length < 2) { toast("Name the pact.", 1); return; }
+    const days = +(($("pLen").querySelector(".on") || {}).dataset || {}).len || 30, rules = [...document.querySelectorAll(".rule-in")].map(i => i.value.trim()).filter(Boolean).slice(0, 5);
+    const b = $("pactGo"); busy(b, true); const { error } = await sb.rpc("start_pact", { cid: openCid, t: title, r: rules, days }); busy(b, false);
+    if (error) { toast(error.message || "Couldn't start it.", 1); return; } closeSheet(); haptic("ok"); if (typeof confetti === "function") confetti(); toast("Pact started. Get everyone to sign."); drawCircle(true); }
+  if (t.closest("#cLeave")) { const b = t.closest("#cLeave"); const mine = CIRC && CIRC.circle.mine;
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = mine ? "Tap again to delete it for everyone" : "Tap again to leave"; haptic("err"); return; }
+    const r = mine ? await sb.from("circles").delete().eq("id", openCid) : await sb.from("circle_members").delete().eq("circle_id", openCid).eq("user_id", U.id);
+    if (r.error) { toast("Couldn't do that. Try again.", 1); return; } toast(mine ? "Circle deleted" : "You left the circle"); openCid = null; CIRC = null; CIRCS = null; drawCircles(); }
+  if (t.closest("#circleCard")) { haptic(); const c = (CIRCS || [])[0]; go("social"); if (c) openCircleView(c.id); else socShow("circles"); } });
+/* Today: circle card */
+function drawCircleCard() { const el = $("circleCard"); if (!el) return; const c = (CIRCS || [])[0];
+  if (!c) { el.innerHTML = `<div class="cc-row"><div><div class="kicker">Circle</div><b>Lock in with your people</b><div class="mute small">Make a circle, make a pact, keep each other honest.</div></div><span class="cc-go">Start</span></div>`; return; }
+  const pd = c.pact ? pactDay(c.pact) : null;
+  el.innerHTML = `<div class="cc-row"><div><div class="kicker">${esc(c.name)}${pd ? " · day " + pd.n + "/" + pd.tot : ""}</div><b>${c.locked} of ${c.count} locked in today</b><div class="faces">${(c.faces || []).map(f => AV({ display_name: f.name, username: f.username, avatar_path: f.avatar }, "sm")).join("")}</div></div>${ringSvg(c.count ? c.locked / c.count : 0, 56)}</div>`; }
+/* Today: journal */
+let jT = null;
+function drawJournal() { const el = $("jrIn"); if (!el) return; if (document.activeElement !== el) el.value = day().note || ""; $("jrSaved").textContent = day().note ? "Saved" : ""; }
+document.addEventListener("input", e => { if (e.target.id !== "jrIn") return; day().note = e.target.value.slice(0, 1500); $("jrSaved").textContent = "Saving…"; clearTimeout(jT); jT = setTimeout(() => { saveDay(sel); $("jrSaved").textContent = "Saved"; }, 600); });
+
 /* streak sync to the leaderboard */
 let spT = null;
 function syncStreak() { if (!SP || !U) return; const s = streak(), best = Math.max(s, +SP.best_streak || 0); if (SP.streak === s && SP.streak_on === today && SP.best_streak === best) return;
@@ -1306,7 +1470,7 @@ Object.values(FALLBACK.meals).forEach(arr => arr.forEach(x => { if (!x.ingredien
 /* ---------- demo mode (?demo) for testing without a server ---------- */
 function makeDemo() {
   const db = store.get("gu_demo_db", { profiles: [], days: [], weights: [], products: [], chat: [], checkins: [], ventures: [] }); db.ventures = db.ventures || [];
-  ["social_profiles", "friendships", "posts", "post_likes", "post_comments", "reports"].forEach(t => db[t] = db[t] || []);
+  ["social_profiles", "friendships", "posts", "post_likes", "post_comments", "reports", "pact_signs", "circle_members", "circles"].forEach(t => db[t] = db[t] || []);
   if (!db.social_profiles.some(r => r.id === "u1")) { const d0 = dkey(nowDay()); db.social_profiles.push({ id: "u1", username: "maya.fit", display_name: "Maya", streak: 23, best_streak: 31, streak_on: d0, public: true }, { id: "u2", username: "dre_lifts", display_name: "Dre", streak: 14, best_streak: 20, streak_on: d0, public: true }, { id: "u3", username: "kai.glow", display_name: "Kai", streak: 6, best_streak: 9, streak_on: d0, public: true }, { id: "u4", username: "lena", display_name: "Lena", streak: 41, best_streak: 41, streak_on: d0, public: true });
     db.friendships.push({ id: 1, requester: "u1", addressee: "demo-user", status: "accepted" }, { id: 2, requester: "u2", addressee: "demo-user", status: "accepted" }, { id: 3, requester: "u3", addressee: "demo-user", status: "pending" });
     db.posts.push({ id: "p1", user_id: "u1", caption: "Week 6. Skin finally calming down and I'm sleeping 8 hours.", media_path: null, media_type: null, visibility: "friends", created_at: new Date(Date.now() - 3600e3 * 3).toISOString() }, { id: "p2", user_id: "u2", caption: "Hit a new bench PR. Streak alive 🔥", media_path: null, visibility: "public", created_at: new Date(Date.now() - 3600e3 * 20).toISOString() });
@@ -1329,6 +1493,18 @@ function makeDemo() {
   const rpc = async (name, args) => { await wait(250);
     if (name === "check_invite") { const c = String((args && args.c) || "").toUpperCase(); return { data: c === "BADBAD" ? { ok: false } : { ok: true, by: "Maya", no: 12 }, error: null }; }
     if (name === "my_membership") return { data: { no: 7, code: "SAM7KX", joined: new Date().toISOString(), by: "Maya", people: [{ no: 31, at: new Date(Date.now() - 864e5).toISOString(), name: "Kai", username: "kai.glow" }, { no: 44, at: new Date(Date.now() - 3600e3).toISOString(), name: "Lena", username: "lena" }] }, error: null };
+    const cs = db.demo_circles = db.demo_circles || [], dd = n => { const x = new Date(); x.setDate(x.getDate() + n); return dkey(x); };
+    if (name === "my_circles") return { data: cs.map(c => ({ id: c.id, name: c.name, code: c.code, mine: true, count: c.members.length, locked: c.members.filter(m => m.done >= 4).length, faces: c.members.map(m => ({ name: m.name, username: m.username })), pact: c.pact ? { title: c.pact.title, starts: c.pact.starts, ends: c.pact.ends } : null })), error: null };
+    if (name === "create_circle") { const c = { id: "c" + Date.now(), name: args.n, code: "CIR" + String(Date.now()).slice(-3), members: [
+        { id: user.id, me: true, role: "owner", name: "Sam", username: "sam.glows", no: 7, total: 5, done: 3, streak: 4, gym: true, water: 6, cal: 1850, journal: "Solid day. Hit the gym before class.", share: { streak: true, checklist: true, journal: false, gym: true, water: true, food: false, week: true } },
+        { id: "u1", role: "member", name: "Maya", username: "maya.fit", no: 12, total: 6, done: 6, streak: 23, gym: true, water: 9, journal: "Woke at 5. Meal prepped for the week. Feeling locked in.", share: {} },
+        { id: "u2", role: "member", name: "Dre", username: "dre_lifts", no: 19, total: 5, done: 2, streak: 14, gym: false, share: {} }] }; cs.push(c); save(); return { data: { id: c.id, code: c.code }, error: null }; }
+    if (name === "join_circle") return { data: { ok: false, error: "That circle code doesn't exist." }, error: null };
+    if (name === "start_pact") { const c = cs.find(x => x.id === args.cid); c.pact = { id: "p" + Date.now(), title: args.t, rules: args.r, starts: dd(-4), ends: dd(args.days - 5), signed: [user.id] }; save(); return { data: { id: c.pact.id }, error: null }; }
+    if (name === "circle_board") { const c = cs.find(x => x.id === args.cid); if (!c) return { data: null, error: { message: "nope" } };
+      const signs = (db.pact_signs || []).filter(x => c.pact && x.pact_id === c.pact.id).map(x => x.user_id);
+      const members = c.members.map(m => Object.assign({}, m, { checklist: m.me || m.id === "u1" ? [{ t: "Wake by 6:30", ok: true }, { t: "Gym", ok: !!m.gym }, { t: "Skincare AM", ok: true }, { t: "No phone in bed", ok: false }] : null, journal: m.me ? null : m.journal || null, week: [3, 4, 5, 2, 5, 4, m.done], kept: c.pact ? (m.done >= 4 ? 4 : 2) : 0 }));
+      return { data: { circle: { id: c.id, name: c.name, code: c.code, owner: user.id, mine: true }, pact: c.pact ? Object.assign({}, c.pact, { signed: [...new Set([...(c.pact.signed || []), ...signs, "u1"])] }) : null, members }, error: null }; }
     return { data: null, error: { message: "unknown rpc" } }; };
   return { rpc, from: q, auth: { getSession: async () => ({ data: { session: store.get("gu_demo_in", 0) ? { user } : null } }), signInWithPassword: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user }, error: null }; }, signUp: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user, session: { user } }, error: null }; }, signOut: async () => { store.set("gu_demo_in", 0); }, updateUser: async () => ({ error: null }), resetPasswordForEmail: async () => ({ error: null }), onAuthStateChange() {} }, storage: { from: () => ({ upload: async () => ({ error: null }), remove: async () => ({ error: null }), createSignedUrls: async paths => ({ data: paths.map(p => ({ path: p, signedUrl: null })) }) }) }, _db: db, _save: save };
 }
