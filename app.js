@@ -1,4 +1,4 @@
-/* Glow Up app. Multi-user: Supabase auth + database, AI through the "ai" edge function. */
+/* Wakora app. Multi-user: Supabase auth + database, AI through the "ai" edge function. */
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
@@ -116,7 +116,7 @@ let seen = false; try { seen = !!sessionStorage.getItem("gu_spl"); sessionStorag
 async function splash() {
   const sp = $("splash");
   if (seen) { sp.remove(); return; }
-  $("spT").innerHTML = "GLOW UP".split("").map((c, k) => `<span style="animation-delay:${(1.1 + k * 0.08).toFixed(3)}s">${c === " " ? "&nbsp;" : c}</span>`).join("");
+  $("spT").innerHTML = "WAKORA".split("").map((c, k) => `<span style="animation-delay:${(1.1 + k * 0.08).toFixed(3)}s">${c === " " ? "&nbsp;" : c}</span>`).join("");
   try { await Promise.race([Promise.all([document.fonts ? document.fonts.ready : 0, upd]), wait(1200)]); } catch (e) {}
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   sp.classList.add("go");
@@ -570,8 +570,8 @@ const wakeT = () => (P && P.answers && P.answers.alarm) || (plan().targets || {}
 const bedT = () => (P && P.answers && P.answers.bedtime) || (plan().targets || {}).bed || (P && P.answers && P.answers.bed) || "";
 
 /* ---------- alarm ---------- */
-/* iPhone web apps can't ring alarms on their own, so "Set alarm" runs a one-time Shortcut ("Glow Up Alarm") that creates a real Clock alarm. */
-const SC_NAME = "Glow Up Alarm";
+/* iPhone web apps can't ring alarms on their own, so "Set alarm" runs a one-time Shortcut ("Wakora Alarm") that creates a real Clock alarm. */
+const SC_NAME = "Wakora Alarm";
 function drawAlarm() { $("alTime").textContent = wakeT() ? fmtT(wakeT()) : "Not set"; $("alBed").textContent = bedT() ? "Lights out " + fmtT(bedT(), 1) : ""; }
 const runSC = t => { location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(SC_NAME) + "&input=text&text=" + encodeURIComponent(t); };
 $("alSet").addEventListener("click", () => { haptic();
@@ -579,7 +579,7 @@ $("alSet").addEventListener("click", () => { haptic();
   const t = fmtT(wakeT()); let ready = false; try { ready = localStorage.getItem("gu_sc") === "1"; } catch (e) {}
   if (ready) runSC(t); else openSheet(alarmHelp(t)); });
 function alarmHelp(t) { return `<h3>One-time alarm setup</h3><p class="mute small">iPhone only lets apps make real alarms through Shortcuts. Set it up once (about a minute). After that, this button puts your alarm in the Clock app every time.</p>
-  <ol class="steps-n"><li>Open the <b>Shortcuts</b> app and tap <b>+</b></li><li>Search for the action <b>Create Alarm</b> and add it</li><li>Tap the time in that action and choose <b>Shortcut Input</b></li><li>Tap the label and type <b>Glow Up</b></li><li>Rename the shortcut to exactly <b>${SC_NAME}</b> and tap Done</li></ol>
+  <ol class="steps-n"><li>Open the <b>Shortcuts</b> app and tap <b>+</b></li><li>Search for the action <b>Create Alarm</b> and add it</li><li>Tap the time in that action and choose <b>Shortcut Input</b></li><li>Tap the label and type <b>Wakora</b></li><li>Rename the shortcut to exactly <b>${SC_NAME}</b> and tap Done</li></ol>
   <button class="btn acc big" type="button" id="scDone" data-t="${esc(t)}">Done, set my ${esc(t)} alarm</button>
   <button class="btn text" type="button" id="scOpen">Open Shortcuts</button>
   <p class="mute small">Alarm not showing up? Check the shortcut name matches exactly, then tap Set alarm again.</p>`; }
@@ -697,7 +697,7 @@ function openSettings() { haptic(); const nm = (P && P.name) || "", init = (nm |
       <div id="pwBox" hidden class="set-pw"><input type="password" id="stPwIn" autocomplete="new-password" placeholder="New password (8+ characters)"><button class="btn acc sm" type="button" id="stPwGo"><span class="bl">Save</span><span class="spin"></span></button></div>
       <button class="set-row" type="button" id="signout"><span>Sign out</span>${chev}</button>
       <button class="set-row danger" type="button" id="stWipe"><span>Erase my data<small>Deletes your plan, days, photos list, chats and hustles</small></span></button></div>
-    <p class="mute small" style="text-align:center;margin-top:16px">Glow Up · version ${esc(window.BUILD)}</p></div>`, null, 1); }
+    <p class="mute small" style="text-align:center;margin-top:16px">Wakora · version ${esc(window.BUILD)}</p></div>`, null, 1); }
 document.addEventListener("change", e => { const id = e.target.id;
   if (id === "stName") { const v = e.target.value.trim(); if (!v) return; P.name = v; P.answers = Object.assign({}, P.answers, { name: v }); saveProfile(); drawHead(); toast("Name saved"); }
   if (id === "stWake" || id === "stBed") { const v = e.target.value; if (!v) return; const f = fmtT(v, id === "stBed");
@@ -1042,7 +1042,7 @@ async function loadSocial() { if (!U) return;
   const fr = await sb.from("friendships").select("*"); FR2 = (fr && fr.data) || []; }
 function friendIds() { return FR2.filter(f => f.status === "accepted").map(f => f.requester === U.id ? f.addressee : f.requester); }
 async function drawSocial() { const v = $("v-social"); if (!v) return;
-  if (!SP) { $("socHead").innerHTML = ""; $("socBody").innerHTML = `<div class="card soc-hero"><div class="soc-orbs"><i></i><i></i><i></i></div><h2>Glow up together</h2><p class="mute">Post your progress, add friends, and climb the streak leaderboard.</p><button class="btn acc big" type="button" id="spMake">Make my profile</button></div>`; return; }
+  if (!SP) { $("socHead").innerHTML = ""; $("socBody").innerHTML = `<div class="card soc-hero"><div class="soc-orbs"><i></i><i></i><i></i></div><h2>Level up together</h2><p class="mute">Post your progress, add friends, and climb the streak leaderboard.</p><button class="btn acc big" type="button" id="spMake">Make my profile</button></div>`; return; }
   await signUrls([SP.avatar_path]);
   $("socHead").innerHTML = `<button type="button" class="soc-me" id="spEdit">${AV(SP, "lg")}<span><b>${esc(SP.display_name || SP.username)}</b><small>@${esc(SP.username)}</small></span></button><span class="chip streakchip"><i class="flame"></i><b>${streak()}</b><span>day streak</span></span>`;
   $("socBody").innerHTML = `<div class="seg" id="socSeg" style="--n:3"><i></i><button type="button" data-s="feed">Feed</button><button type="button" data-s="board">Leaderboard</button><button type="button" data-s="friends">Friends${FR2.some(f => f.status === "pending" && f.addressee === U.id) ? ' <em class="dot2"></em>' : ""}</button></div><div id="socPane"></div>`;
@@ -1056,7 +1056,7 @@ let avNew = null;
 function openProfileEdit() { haptic(); avNew = null; const p = SP || {}, minor = isMinor(P && P.answers);
   openSheet(`<div class="set"><h3>${SP ? "Edit profile" : "Make your profile"}</h3><p class="mute small">This is what friends see.</p>
     <button type="button" class="av-pick" id="avPick">${SP ? AV(SP, "xl") : `<span class="av xl">+</span>`}<small>Change photo</small></button>
-    <label class="field"><span>Username</span><input id="spU" value="${esc(p.username || "")}" placeholder="e.g. jay.glows" autocapitalize="none" autocorrect="off" maxlength="20"></label>
+    <label class="field"><span>Username</span><input id="spU" value="${esc(p.username || "")}" placeholder="e.g. jay.wakora" autocapitalize="none" autocorrect="off" maxlength="20"></label>
     <label class="field"><span>Display name</span><input id="spN" value="${esc(p.display_name || (P && P.name) || "")}" maxlength="30"></label>
     <label class="field"><span>Bio (optional)</span><input id="spB" value="${esc(p.bio || "")}" maxlength="80" placeholder="Locked in. Day 1."></label>
     ${minor ? `<p class="mute small">Under 18: your posts are friends-only and you're not on the public leaderboard.</p>` : `<div class="set-g"><div class="set-row"><span>Show me on the global leaderboard<small>Only your name, photo and streak</small></span>${tgl("spPub", p.public !== false)}</div></div>`}
@@ -1259,7 +1259,7 @@ function makeDemo() {
     db.posts.push({ id: "p1", user_id: "u1", caption: "Week 6. Skin finally calming down and I'm sleeping 8 hours.", media_path: null, media_type: null, visibility: "friends", created_at: new Date(Date.now() - 3600e3 * 3).toISOString() }, { id: "p2", user_id: "u2", caption: "Hit a new bench PR. Streak alive 🔥", media_path: null, visibility: "public", created_at: new Date(Date.now() - 3600e3 * 20).toISOString() });
     db.post_likes.push({ post_id: "p1", user_id: "u2" }); db.post_comments.push({ id: "c1", post_id: "p2", user_id: "u1", body: "Let's go!!", created_at: new Date().toISOString() }); }
   const save = () => store.set("gu_demo_db", db);
-  const user = { id: "demo-user", email: "demo@glowup.app" };
+  const user = { id: "demo-user", email: "demo@wakora.app" };
   function q(t) { let rows = () => db[t], f = [], ord = null, lim = null, single = 0, op = null, payload = null;
     const api = { select() { return api; }, eq(k, v) { f.push(r => r[k] === v || (k === "id" && t === "profiles" && r.id === v)); return api; }, gte(k, v) { f.push(r => r[k] >= v); return api; },
       in(k, arr) { f.push(r => arr.includes(r[k])); return api; }, ilike(k, pat) { const re = new RegExp("^" + pat.replace(/%/g, ".*") + "$", "i"); f.push(r => re.test(r[k] || "")); return api; },

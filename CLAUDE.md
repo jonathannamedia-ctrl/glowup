@@ -1,4 +1,6 @@
-# Glow Up app: notes for Claude
+# Wakora app (formerly Glow Up): notes for Claude
+
+- Renamed to Wakora on 2026-12-21. Repo/URL stay `glowup` so installed Home Screen copies keep working. Alarm Shortcut is now "Wakora Alarm".
 
 - Live at https://jonathannamedia-ctrl.github.io/glowup/ (GitHub Pages from `main`, root).
 - v2 = multi-user app: `index.html` (markup + CSS), `app.js` (all logic), `config.js` (Supabase URL + publishable key, safe to be public).
