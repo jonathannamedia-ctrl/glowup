@@ -14,7 +14,7 @@
 <title>Glow Up</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<script>window.BUILD="1797867098";</script>
+<script>window.BUILD="1797867384";</script>
 <style>
 :root{color-scheme:dark;--bg:#0a0a0b;--card:#141416;--card2:#1c1c20;--line:#26262b;--ink:#eeece6;--mute:#8d8c88;--acc:#9db0ff;--acc2:#c9d3ff;--hot:#ff6a4d;--ok:#8fd6ae;--warn:#ffc45a;--ease:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -83,14 +83,15 @@ body.booting .screen{transform:scale(.965)}
 <section class="screen auth" id="authScreen" hidden>
   <div class="brand rise"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="17" fill="none" stroke="#26262b" stroke-width="5"/><circle cx="22" cy="22" r="17" fill="none" stroke="url(#g2)" stroke-width="5" stroke-linecap="round" stroke-dasharray="106.8" stroke-dashoffset="30"/></svg><b>GLOW UP</b></div>
   <div id="authLogin">
-    <h1 class="rise" style="animation-delay:.05s">Lock in.</h1>
-    <p class="mute rise" style="animation-delay:.1s">Sign in to your plan. Glow Up is invite-only right now.</p>
+    <h1 class="rise" id="authTitle" style="animation-delay:.05s">Lock in.</h1>
+    <p class="mute rise" id="authSub" style="animation-delay:.1s">Sign in to your plan.</p>
     <form id="loginForm" class="rise" style="animation-delay:.15s">
       <label class="field"><span>Email</span><input id="liEmail" type="email" autocomplete="email" required></label>
       <label class="field"><span>Password</span><input id="liPass" type="password" autocomplete="current-password" required></label>
       <button class="btn acc" id="liBtn" type="submit">Sign in</button>
     </form>
     <button class="linkbtn" id="forgotBtn" type="button">Forgot password?</button>
+    <button class="linkbtn" id="modeBtn" type="button" style="display:block;margin-top:14px">New here? <b>Create an account</b></button>
   </div>
   <div id="authSet" hidden>
     <h1>Set your password</h1>
@@ -403,7 +404,7 @@ body.booting .screen{transform:scale(.965)}
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1797867098"></script>
-<script src="app.js?v=1797867098"></script>
+<script src="config.js?v=1797867384"></script>
+<script src="app.js?v=1797867384"></script>
 </body>
 </html>

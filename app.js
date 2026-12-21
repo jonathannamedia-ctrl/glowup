@@ -108,10 +108,18 @@ function enter() { if (!P || !P.plan) startOnboarding(P && P.answers); else { sh
 /* ---------- auth ---------- */
 function showLogin() { $("authLogin").hidden = false; $("authSet").hidden = true; show("authScreen"); }
 function showSetPass() { $("authLogin").hidden = true; $("authSet").hidden = false; show("authScreen"); }
-$("loginForm").addEventListener("submit", async e => { e.preventDefault(); const b = $("liBtn"); b.disabled = true; b.textContent = "Signing in…";
-  const { data, error } = await sb.auth.signInWithPassword({ email: $("liEmail").value.trim(), password: $("liPass").value });
-  b.disabled = false; b.textContent = "Sign in";
-  if (error) { toast(/invalid/i.test(error.message) ? "Wrong email or password." : error.message, 1); return; }
+let SIGNUP = false;
+function setMode(up) { SIGNUP = up; $("authTitle").textContent = up ? "Start your glow up." : "Lock in."; $("authSub").textContent = up ? "Make an account. Your plan is built from your answers." : "Sign in to your plan.";
+  $("liBtn").textContent = up ? "Create account" : "Sign in"; $("liPass").autocomplete = up ? "new-password" : "current-password"; $("liPass").minLength = up ? 8 : 0;
+  $("forgotBtn").hidden = up; $("modeBtn").innerHTML = up ? "Have an account? <b>Sign in</b>" : "New here? <b>Create an account</b>"; }
+$("modeBtn").addEventListener("click", () => setMode(!SIGNUP));
+$("loginForm").addEventListener("submit", async e => { e.preventDefault(); const b = $("liBtn"); b.disabled = true; b.textContent = SIGNUP ? "Creating…" : "Signing in…";
+  const creds = { email: $("liEmail").value.trim(), password: $("liPass").value };
+  const { data, error } = SIGNUP ? await sb.auth.signUp(creds) : await sb.auth.signInWithPassword(creds);
+  b.disabled = false; b.textContent = SIGNUP ? "Create account" : "Sign in";
+  if (error) { toast(/invalid login/i.test(error.message) ? "Wrong email or password." : /already registered|already exists/i.test(error.message) ? "That email already has an account. Sign in instead." : error.message, 1); return; }
+  if (SIGNUP && !data.session) { toast("Check your email to confirm your account, then sign in."); setMode(false); return; }
+  if (SIGNUP) setMode(false);
   U = data.user; $("liPass").value = ""; try { await loadAll(); } catch (err) { toast("Signed in, but couldn't load your data.", 1); } enter(); });
 $("forgotBtn").addEventListener("click", async () => { const em = $("liEmail").value.trim(); if (!em) { toast("Type your email above first, then tap Forgot password."); $("liEmail").focus(); return; }
   const b = $("forgotBtn"); b.disabled = true; b.textContent = "Sending…";
@@ -458,7 +466,7 @@ function makeDemo() {
         else { let r = rows().filter(x => f.every(g => g(x))); if (ord) r = r.slice().sort((a, b) => (a[ord[0]] > b[ord[0]] ? 1 : -1) * ord[1]); if (lim) r = r.slice(0, lim); out = { data: single ? (r[0] || null) : r, error: null }; }
         return Promise.resolve(out).then(res); } };
     return api; }
-  return { from: q, auth: { getSession: async () => ({ data: { session: { user } } }), signInWithPassword: async () => ({ data: { user }, error: null }), signOut: async () => {}, updateUser: async () => ({ error: null }), resetPasswordForEmail: async () => ({ error: null }), onAuthStateChange() {} }, storage: { from: () => ({ upload: async () => ({ error: null }) }) }, _db: db, _save: save };
+  return { from: q, auth: { getSession: async () => ({ data: { session: { user } } }), signInWithPassword: async () => ({ data: { user }, error: null }), signUp: async () => ({ data: { user, session: { user } }, error: null }), signOut: async () => {}, updateUser: async () => ({ error: null }), resetPasswordForEmail: async () => ({ error: null }), onAuthStateChange() {} }, storage: { from: () => ({ upload: async () => ({ error: null }) }) }, _db: db, _save: save };
 }
 async function demoAI(action, p) { await wait(1200);
   if (action === "plan") { const pl = Object.assign({}, FALLBACK, { summary: "Demo plan for " + (p.answers.name || "you") + "." }); sb.from("profiles").upsert({ id: U.id, name: p.answers.name, answers: p.answers, plan: pl }); return { plan: pl }; }
