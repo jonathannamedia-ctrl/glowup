@@ -7,7 +7,7 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const LIMITS: Record<string, number> = { plan: 3, scan: 10, coach: 40, checkin: 3, sleep: 15, business: 8, skin: 6, meals: 15 }; // per user per day
+const LIMITS: Record<string, number> = { plan: 3, scan: 10, coach: 40, checkin: 3, sleep: 15, business: 8, skin: 6, meals: 15, food: 25 }; // per user per day
 const SMART = "claude-sonnet-5-5"; // plan, scan, check-in
 const FAST = "claude-haiku-5-5";   // coach chat
 
@@ -35,17 +35,30 @@ async function claude(model: string, system: string, messages: Msg[], max = 1500
       parts: (typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content).map((p) =>
         p.type === "image" ? { inline_data: { mime_type: p.source!.media_type, data: p.source!.data } } : { text: p.text ?? "" }),
     }));
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
-      method: "POST",
-      headers: { "x-goog-api-key": GEMINI_KEY, "content-type": "application/json" },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents,
-        generationConfig: { maxOutputTokens: max * 3, ...(asJson ? { responseMimeType: "application/json" } : {}) } }),
-    });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j?.error?.message ?? "The AI service had an error");
-    const text = (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
-    if (!text) throw new Error("The AI returned nothing. Try again.");
-    return text;
+    // Free Gemini models get overloaded at peak times: retry, then fall back to other free models.
+    const models = [GEMINI_MODEL, "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"].filter((m, i, a) => m && a.indexOf(m) === i);
+    let last = "";
+    for (const mdl of models) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent`, {
+          method: "POST",
+          headers: { "x-goog-api-key": GEMINI_KEY, "content-type": "application/json" },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents,
+            generationConfig: { maxOutputTokens: max * 3, ...(asJson ? { responseMimeType: "application/json" } : {}) } }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok) {
+          const text = (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
+          if (text) return text;
+          last = "empty reply"; break;
+        }
+        last = j?.error?.message ?? ("status " + r.status);
+        console.error("gemini", mdl, r.status, last.slice(0, 120));
+        if (r.status === 429 || r.status >= 500) { await new Promise((res) => setTimeout(res, 900 * (attempt + 1))); continue; }
+        break; // model not available for this key: try the next one
+      }
+    }
+    throw new Error("The AI is busy right now. Try again in a minute.");
   }
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -65,14 +78,14 @@ const img = (b64: string, type = "image/jpeg"): Part => ({ type: "image", source
 
 const PLAN_SHAPE = `{
  "summary": "2 sentences: what this plan focuses on for them and why",
- "targets": {"protein_g": 140, "calories": 3000, "sleep_hours": 7.5, "wake": "5:30", "bed": "10:00", "gym_days": 3, "goal": "short goal line"},
+ "targets": {"protein_g": 140, "calories": 3000, "carbs_g": 350, "fat_g": 90, "water_cups": 10, "sleep_hours": 7.5, "wake": "5:30", "bed": "10:00", "gym_days": 3, "goal": "short goal line"},
  "habits": [{"id": "short_id", "group": "Morning|Day|Night", "text": "habit they tick daily"}],
  "schedule": [{"time": "5:30", "text": "what to do", "flex": false}],
  "skincare": {"am": ["step"], "pm": ["step"], "notes": "1-2 sentences"},
  "training_style": "one line: the style you chose for them and why it fits their goal",
  "workouts": [{"name": "Workout A", "focus": "short", "exercises": [{"name": "Exercise", "sets": "3 × 8–12", "why": "short", "how": "1-2 short form cues"}]}],
  "workout_notes": "how often, how to progress",
- "meals": {"Breakfast": [{"name": "", "desc": "", "protein": 40, "cal": 650, "prep_min": 10, "how": ["short step"], "buy": "where to get it ready-made or the grab-and-go swap"}], "Lunch": [], "Dinner": [], "Snacks": []},
+ "meals": {"Breakfast": [{"name": "", "desc": "", "protein": 40, "carbs": 60, "fat": 20, "cal": 650, "prep_min": 10, "ingredients": ["amount + ingredient"], "how": ["short step"], "buy": "where to get it ready-made or the grab-and-go swap"}], "Lunch": [], "Dinner": [], "Snacks": []},
  "sections": [{"title": "Sleep", "subtitle": "short", "bullets": ["..."]}],
  "shopping": [{"item": "", "why": "", "price": "$15"}],
  "timeline": [{"when": "Week 1", "what": ""}]
@@ -88,11 +101,18 @@ Deno.serve(async (req) => {
       try { secret = String(Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"))[0] ?? ""); } catch { secret = ""; }
     }
     const admin = createClient(url, secret, { auth: { persistSession: false } });
-    const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-    const { data: { user } } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null } };
-    if (!user) return json({ error: "Please sign in again." }, 401);
-
     const body = await req.json();
+    if (body.action === "diag") { // temporary self-check: no secrets in the reply, only what works
+      const out: Record<string, unknown> = { secret: secret ? secret.slice(0, 7) + "…" : "missing", gemini: !!GEMINI_KEY, model: GEMINI_MODEL };
+      try { const { error } = await admin.from("ai_usage").select("count").limit(1); out.db = error ? error.message : "ok"; } catch (e) { out.db = String(e); }
+      try { const { error } = await admin.auth.getUser("bad.token.x"); out.auth = error ? error.message : "ok"; } catch (e) { out.auth = String(e); }
+      if (body.ai) try { out.ai = (await claude(FAST, "Reply with the word OK.", [{ role: "user", content: "ping" }], 20)).slice(0, 30); } catch (e) { out.ai = "ERR " + (e instanceof Error ? e.message : String(e)); }
+      return json(out);
+    }
+    const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    const { data: { user }, error: uerr } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null }, error: null };
+    if (!user) { console.error("auth failed", uerr?.message ?? "no token"); return json({ error: "Please sign in again." }, 401); }
+
     const kind = String(body.action ?? "");
     if (!LIMITS[kind]) return json({ error: "Unknown action" }, 400);
 
@@ -107,7 +127,7 @@ Deno.serve(async (req) => {
 
     if (kind === "plan") {
       const answers = body.answers ?? {};
-      const text = await claude(SMART, `${RULES}\nYou write a complete personal glow-up plan as JSON only, no other text. Make every part specific to their answers (schedule around their wake time, job and school; food from their budget and dislikes; skincare for their skin concerns using products they already own when sensible; gym or home training based on their access). 10 to 14 daily habits made for THIS person (their goals, problem habits, skin, training days, wake and bed times), short and checkable, grouped Morning, Day or Night with unique short ids. 8 to 14 schedule rows (flex: true for rows that move around work or school). Training must match their preferred training style and their goals (e.g. calisthenics at home, bodybuilding split at a gym, athletic or running focused), and their experience level; give one workout per training day pattern (2 to 4 workouts) and a "how" form cue for every exercise. Food must be EASY: 6 options per meal slot (Breakfast, Lunch, Dinner) and 10 snacks, with variety (cook at home, no-cook, grab-and-go), each with prep_min, 2 to 4 short "how" steps, and a "buy" line naming a common place or ready-made swap (grocery store, Trader Joe's, Costco, Chipotle, 7-Eleven style) so busy people can just grab it. Respect their food dislikes and budget. Sections: Sleep, Under-eyes or Skin extras if relevant, Hair & grooming, Teeth & scent, Posture, Wardrobe. 6 to 10 shopping items, cheapest first. Timeline from Week 1 to Month 12. Shape:\n${PLAN_SHAPE}`,
+      const text = await claude(SMART, `${RULES}\nYou write a complete personal glow-up plan as JSON only, no other text. Make every part specific to their answers (schedule around their wake time, job and school; food from their budget and dislikes; skincare for their skin concerns using products they already own when sensible; gym or home training based on their access). 10 to 14 daily habits made for THIS person (their goals, problem habits, skin, training days, wake and bed times), short and checkable, grouped Morning, Day or Night with unique short ids. 8 to 14 schedule rows (flex: true for rows that move around work or school). Training must match their preferred training style and their goals (e.g. calisthenics at home, bodybuilding split at a gym, athletic or running focused), and their experience level; give one workout per training day pattern (2 to 4 workouts) and a "how" form cue for every exercise. Food must be EASY: 6 options per meal slot (Breakfast, Lunch, Dinner) and 10 snacks, with variety (cook at home, no-cook, grab-and-go), each with prep_min, an "ingredients" list with amounts, carbs and fat grams, 2 to 4 short "how" steps, and a "buy" line naming a common place or ready-made swap (grocery store, Trader Joe's, Costco, Chipotle, 7-Eleven style) so busy people can just grab it. Respect their food dislikes and budget. Sections: Sleep, Under-eyes or Skin extras if relevant, Hair & grooming, Teeth & scent, Posture, Wardrobe. 6 to 10 shopping items, cheapest first. Timeline from Week 1 to Month 12. Shape:\n${PLAN_SHAPE}`,
         [{ role: "user", content: `My answers: ${JSON.stringify(answers)}` }], 16000, true);
       const plan = parseJSON(text);
       await admin.from("profiles").upsert({ id: user.id, name: answers.name ?? null, answers, plan, updated_at: new Date().toISOString() });
@@ -136,9 +156,17 @@ Deno.serve(async (req) => {
     if (kind === "meals") {
       const slot = String(body.slot ?? "Snacks").slice(0, 30);
       const have = (Array.isArray(body.have) ? body.have : []).slice(0, 60).map(String).join(", ");
-      const text = await claude(SMART, `${RULES}\n${about}\nSuggest 4 NEW, easy ${slot.toLowerCase()} options for this person that fit their goals, appetite, budget and the foods they avoid. Do not repeat any of these: ${have || "none"}. Mix home-made and grab-and-go. Each needs prep_min, 2 to 4 short "how" steps, and a "buy" line naming a common place or ready-made swap. Reply as JSON only: {"meals":[{"name":"","desc":"","protein":30,"cal":500,"prep_min":10,"how":["step"],"buy":""}]}`,
+      const text = await claude(SMART, `${RULES}\n${about}\nSuggest 4 NEW, easy ${slot.toLowerCase()} options for this person that fit their goals, appetite, budget and the foods they avoid. Do not repeat any of these: ${have || "none"}. Mix home-made and grab-and-go. Each needs prep_min, an ingredients list with amounts, carbs and fat grams, 2 to 4 short "how" steps, and a "buy" line naming a common place or ready-made swap. Reply as JSON only: {"meals":[{"name":"","desc":"","protein":30,"carbs":50,"fat":15,"cal":500,"prep_min":10,"ingredients":["1 cup rice"],"how":["step"],"buy":""}]}`,
         [{ role: "user", content: `More ${slot} ideas please.` }], 1500, true);
       return json(parseJSON(text));
+    }
+
+    if (kind === "food") {
+      if (!body.image) return json({ error: "No photo" }, 400);
+      const text = await claude(SMART, `${RULES}\n${about}\nYou estimate the nutrition of a meal from one photo, like a careful dietitian. Identify each food, estimate the portion from visual cues (plate size, utensils, hands), and add up calories, protein, carbs and fat. Count visible oils, sauces and drinks. If it is not food, say so in name and use zeros. Never comment on the person's body. Reply as JSON only:
+{"name":"short meal name","confidence":"low|medium|high","cal":0,"protein":0,"carbs":0,"fat":0,"items":[{"name":"","amount":"e.g. 1 cup","cal":0}],"tip":"one short, friendly tip tied to their goals, or empty"}`,
+        [{ role: "user", content: [img(body.image, body.type), { type: "text", text: "Estimate this meal." }] }], 1200, true);
+      return json({ food: parseJSON(text) });
     }
 
     if (kind === "coach") {
@@ -191,6 +219,7 @@ Deno.serve(async (req) => {
     }
     return json({ error: "Unknown action" }, 400);
   } catch (e) {
+    console.error("ai error", e instanceof Error ? e.message : String(e));
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);
   }
 });
