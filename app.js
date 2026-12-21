@@ -19,11 +19,11 @@ function toast(msg, bad) { const t = $("toast"); t.textContent = msg; t.classLis
 
 /* ---------- auto update ---------- */
 const upd = DEMO ? Promise.resolve() : fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(v => {
-  v = v.trim(); if (v && v !== window.BUILD && window.BUILD !== "0") { try { sessionStorage.removeItem("gu_spl"); } catch (e) {} location.replace(location.pathname + "?v=" + v); }
+  v = v.trim(); if (v && v !== window.BUILD && window.BUILD !== "0") { try { sessionStorage.removeItem("gu_spl"); } catch (e) {} location.replace(location.pathname + "?v=" + v + location.hash); }
 }).catch(() => {});
 addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") return;
   if (dkey(nowDay()) !== today) location.reload();
-  if (!DEMO) fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.text()).then(v => { v = v.trim(); if (v && v !== window.BUILD && window.BUILD !== "0") location.replace(location.pathname + "?v=" + v); }).catch(() => {}); });
+  if (!DEMO) fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.text()).then(v => { v = v.trim(); if (v && v !== window.BUILD && window.BUILD !== "0") location.replace(location.pathname + "?v=" + v + location.hash); }).catch(() => {}); });
 
 /* ---------- supabase (or demo) ---------- */
 const AUTHTYPE = (location.hash.match(/type=(invite|recovery|signup)/) || [])[1] || null;
@@ -113,9 +113,12 @@ $("loginForm").addEventListener("submit", async e => { e.preventDefault(); const
   b.disabled = false; b.textContent = "Sign in";
   if (error) { toast(/invalid/i.test(error.message) ? "Wrong email or password." : error.message, 1); return; }
   U = data.user; $("liPass").value = ""; try { await loadAll(); } catch (err) { toast("Signed in, but couldn't load your data.", 1); } enter(); });
-$("forgotBtn").addEventListener("click", async () => { const em = $("liEmail").value.trim(); if (!em) { toast("Type your email first."); $("liEmail").focus(); return; }
+$("forgotBtn").addEventListener("click", async () => { const em = $("liEmail").value.trim(); if (!em) { toast("Type your email above first, then tap Forgot password."); $("liEmail").focus(); return; }
+  const b = $("forgotBtn"); b.disabled = true; b.textContent = "Sending…";
   const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname });
-  toast(error ? error.message : "Check your email for a reset link.", !!error); });
+  b.disabled = false; b.textContent = "Forgot password?";
+  if (error) toast(/rate|limit|seconds/i.test(error.message) ? "Too many emails sent. Wait a bit and try again." : error.message, 1);
+  else toast("If that email has an account, a reset link is on the way. Check spam too."); });
 $("setForm").addEventListener("submit", async e => { e.preventDefault();
   const { error } = await sb.auth.updateUser({ password: $("spPass").value });
   if (error) { toast(error.message, 1); return; }
