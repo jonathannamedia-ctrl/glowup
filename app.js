@@ -658,6 +658,19 @@ document.addEventListener("click", e => { const cm = e.target.closest("[data-cm]
 function openSheet(html, after, tall) { $("sheet").classList.toggle("tall", !!tall); $("sheetBody").innerHTML = html; calM.calSheet = null; if (after) after(); document.body.classList.add("sheet-on"); }
 function closeSheet() { document.body.classList.remove("sheet-on"); }
 $("sheetBg").addEventListener("click", closeSheet);
+/* swipe the sheet down to close it (from the handle anywhere, or from the content when it's scrolled to the top) */
+(function () { const sh = $("sheet"), bg = $("sheetBg"); let y0 = 0, x0 = 0, dy = 0, t0 = 0, drag = false, ok = false;
+  sh.addEventListener("touchstart", e => { if (!document.body.classList.contains("sheet-on") || e.touches.length > 1) return;
+    const t = e.touches[0], onGrab = !!e.target.closest(".grab"), inField = e.target.closest("input,textarea,select,.hscroll,.chips,.ptabs");
+    ok = onGrab || (sh.scrollTop <= 0 && !inField); y0 = t.clientY; x0 = t.clientX; dy = 0; t0 = Date.now(); drag = false; }, { passive: true });
+  sh.addEventListener("touchmove", e => { if (!ok) return; const t = e.touches[0], d = t.clientY - y0;
+    if (!drag) { if (d > 8 && Math.abs(d) > Math.abs(t.clientX - x0) && sh.scrollTop <= 0) { drag = true; sh.classList.add("drag"); } else if (d < -4) { ok = false; return; } else return; }
+    e.preventDefault(); dy = Math.max(0, d); sh.style.transform = `translate(-50%, ${dy}px)`; bg.style.opacity = String(Math.max(0, 1 - dy / 400)); }, { passive: false });
+  const end = () => { if (!drag) { ok = false; return; } drag = false; ok = false; sh.classList.remove("drag");
+    const fast = dy > 40 && dy / Math.max(1, Date.now() - t0) > 0.6;
+    if (dy > Math.min(140, sh.offsetHeight * 0.25) || fast) { haptic(); sh.style.transform = ""; bg.style.opacity = ""; closeSheet(); }
+    else { sh.style.transform = ""; bg.style.opacity = ""; } dy = 0; };
+  sh.addEventListener("touchend", end); sh.addEventListener("touchcancel", end); })();
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
 $("meBtn").addEventListener("click", () => openSettings());
 document.addEventListener("click", async e => { if (e.target.closest("#rebuild")) { closeSheet(); startOnboarding(P && P.answers); }
