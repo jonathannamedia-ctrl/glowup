@@ -31,10 +31,19 @@ addEventListener("visibilitychange", () => { if (document.visibilityState !== "v
 const AUTHTYPE = (TH && TT) || (location.hash.match(/type=(invite|recovery|signup)/) || [])[1] || null;
 const sb = DEMO ? makeDemo() : window.supabase.createClient(window.GU_CONFIG.url, window.GU_CONFIG.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "gu_auth" } });
 
-async function ai(action, payload) {
+async function ai(action, payload, tries = 0) {
   if (DEMO) return demoAI(action, payload);
   const { data, error } = await sb.functions.invoke("ai", { body: { action, ...payload } });
-  if (error) { let m = error.message; try { const j = await error.context.json(); m = j.error || m; } catch (e) {} throw new Error(m); }
+  if (error) {
+    let m = error.message, busy = false;
+    try { const j = await error.context.json(); m = j.error || m; busy = !!j.busy; } catch (e) {}
+    if (busy && tries < 2) { // Google's free AI gets packed: wait and try again quietly
+      if (tries === 0 && typeof toast === "function") toast("AI is busy, retrying…");
+      await new Promise((r) => setTimeout(r, 5000 * (tries + 1)));
+      return ai(action, payload, tries + 1);
+    }
+    throw new Error(m);
+  }
   if (data && data.error) throw new Error(data.error);
   return data;
 }

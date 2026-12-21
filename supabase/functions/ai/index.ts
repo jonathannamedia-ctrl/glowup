@@ -14,7 +14,7 @@ const FAST = "claude-haiku-5-5";   // coach chat
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-const RULES = `You are the Glow Up coach inside a self-improvement app. Voice: direct, honest, warm, plain words, short sentences, no flattery, no em dashes, no emojis.
+const RULES = `You are the AI coach inside a self-improvement app. Voice: direct, honest, warm, plain words, short sentences, no flattery, no em dashes, no emojis.
 Focus on what the person controls: sleep, training, food, skincare, grooming, posture, clothes, habits.
 Safety rules, always:
 - You are not a doctor. Do not diagnose. For persistent skin, health or body concerns, send them to a dermatologist or doctor. Do not name prescription drugs as something to take.
@@ -28,6 +28,27 @@ const GEMINI_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-latest";
 type Part = { type: string; text?: string; source?: { media_type: string; data: string } };
 type Msg = { role: string; content: string | Part[] };
+
+// Ask Google which models this key may use, so a retired model never breaks the app.
+const DEAD = new Set<string>();
+let MODELS: string[] | null = null;
+async function geminiModels(): Promise<string[]> {
+  if (!MODELS) {
+    let found: string[] = [];
+    try {
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": GEMINI_KEY } });
+      const j = await r.json();
+      found = (j.models ?? [])
+        .filter((m: { name: string; supportedGenerationMethods?: string[] }) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
+        .map((m: { name: string }) => m.name.replace(/^models\//, ""))
+        .filter((n: string) => /flash/.test(n) && !/(image|tts|audio|live|thinking|exp|embed|robotics|computer)/.test(n));
+    } catch { /* fall back below */ }
+    const ver = (n: string) => Number((n.match(/(\d+(?:\.\d+)?)/) ?? [0, 0])[1]);
+    found.sort((a, b) => (/preview/.test(a) ? 1 : 0) - (/preview/.test(b) ? 1 : 0) || ver(b) - ver(a) || (/lite/.test(a) ? 1 : 0) - (/lite/.test(b) ? 1 : 0));
+    MODELS = [GEMINI_MODEL, "gemini-flash-latest", ...found.slice(0, 6), "gemini-flash-lite-latest"].filter((m, i, a) => m && a.indexOf(m) === i);
+  }
+  return MODELS.filter((m) => !DEAD.has(m));
+}
 async function claude(model: string, system: string, messages: Msg[], max = 1500, asJson = false): Promise<string> {
   if (GEMINI_KEY) {
     const contents = messages.map((m) => ({
@@ -36,7 +57,7 @@ async function claude(model: string, system: string, messages: Msg[], max = 1500
         p.type === "image" ? { inline_data: { mime_type: p.source!.media_type, data: p.source!.data } } : { text: p.text ?? "" }),
     }));
     // Free Gemini models get overloaded at peak times: retry, then fall back to other free models.
-    const models = [GEMINI_MODEL, "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"].filter((m, i, a) => m && a.indexOf(m) === i);
+    const models = await geminiModels();
     let last = "";
     for (const mdl of models) {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -55,10 +76,11 @@ async function claude(model: string, system: string, messages: Msg[], max = 1500
         last = j?.error?.message ?? ("status " + r.status);
         console.error("gemini", mdl, r.status, last.slice(0, 120));
         if (r.status === 429 || r.status >= 500) { await new Promise((res) => setTimeout(res, 900 * (attempt + 1))); continue; }
+        if (r.status === 404) DEAD.add(mdl);
         break; // model not available for this key: try the next one
       }
     }
-    throw new Error("The AI is busy right now. Try again in a minute.");
+    throw new Error("BUSY");
   }
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -92,6 +114,7 @@ const PLAN_SHAPE = `{
 }`;
 
 Deno.serve(async (req) => {
+  let refund: null | (() => PromiseLike<unknown>) = null;
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
@@ -106,6 +129,7 @@ Deno.serve(async (req) => {
       const out: Record<string, unknown> = { secret: secret ? secret.slice(0, 7) + "…" : "missing", gemini: !!GEMINI_KEY, model: GEMINI_MODEL };
       try { const { error } = await admin.from("ai_usage").select("count").limit(1); out.db = error ? error.message : "ok"; } catch (e) { out.db = String(e); }
       try { const { error } = await admin.auth.getUser("bad.token.x"); out.auth = error ? error.message : "ok"; } catch (e) { out.auth = String(e); }
+      if (body.models) out.models = await geminiModels();
       if (body.ai) try { out.ai = (await claude(FAST, "Reply with the word OK.", [{ role: "user", content: "ping" }], 20)).slice(0, 30); } catch (e) { out.ai = "ERR " + (e instanceof Error ? e.message : String(e)); }
       return json(out);
     }
@@ -121,6 +145,7 @@ Deno.serve(async (req) => {
     const n = used?.count ?? 0;
     if (n >= LIMITS[kind]) return json({ error: "You've hit today's limit for this. It resets tomorrow." }, 429);
     await admin.from("ai_usage").upsert({ user_id: user.id, day: today, kind, count: n + 1 });
+    refund = () => admin.from("ai_usage").upsert({ user_id: user.id, day: today, kind, count: n });
 
     const { data: profile } = await admin.from("profiles").select("*").eq("id", user.id).maybeSingle();
     const about = profile?.answers ? `About this person (their own answers): ${JSON.stringify(profile.answers)}` : "No profile yet.";
@@ -219,7 +244,12 @@ Deno.serve(async (req) => {
     }
     return json({ error: "Unknown action" }, 400);
   } catch (e) {
-    console.error("ai error", e instanceof Error ? e.message : String(e));
-    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("ai error", msg);
+    if (msg === "BUSY") {
+      try { if (refund) await refund(); } catch { /* ignore */ }
+      return json({ error: "Google's free AI is packed right now. This try didn't count against your limit.", busy: true }, 503);
+    }
+    return json({ error: msg }, 500);
   }
 });
