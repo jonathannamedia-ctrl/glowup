@@ -320,6 +320,15 @@ ul,ol{padding-left:20px;margin:6px 0}li{margin:5px 0}
 
 <script>
 {
+/* auto-update: compare with version.txt each time the app opens */
+const BUILD="1797832768";
+const checkUpdate=()=>fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();if(v&&v!==BUILD){try{sessionStorage.removeItem('gu_spl')}catch(e){}location.replace(location.pathname+'?v='+v+location.hash)}}).catch(()=>{});
+checkUpdate();
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
+}
+</script>
+<script>
+{
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
