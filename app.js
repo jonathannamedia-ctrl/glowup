@@ -3,7 +3,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const RM = false; // animations are part of the app; iOS Reduce Motion used to switch them all off
+let RM = (() => { try { return localStorage.getItem("gu_calm") === "1"; } catch (e) { return false; } })(); // full animations unless the user turns them down in Settings (iOS Reduce Motion is ignored on purpose)
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const dkey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const nowDay = () => new Date(Date.now() - 4 * 3600e3);          // the day turns at 4 AM
@@ -41,7 +41,7 @@ async function ai(action, payload) {
 
 /* ---------- state ---------- */
 let U = null, P = null, D = {}, W = [], PR = [], CH = [], CI = [], VN = [];
-const habits = () => (P && P.plan && Array.isArray(P.plan.habits) && P.plan.habits.length ? P.plan.habits : FALLBACK.habits);
+const habits = () => (P && P.plan && Array.isArray(P.plan.habits) ? P.plan.habits : []); // empty until setup builds one for this user
 const plan = () => (P && P.plan) || FALLBACK;
 const cacheKey = () => "gu_c_" + (U ? U.id : "x");
 function cache() { store.set(cacheKey(), { P, D, W, PR, CH: CH.slice(-40), CI, VN }); }
@@ -77,7 +77,8 @@ function saveDay(k) { D[k] = D[k] || {}; cache(); clearTimeout(pending[k]);
 /* iPhone Safari has no vibrate API, but toggling a hidden <input switch> plays the system "tick" (iOS 17.4+). Android uses vibrate. */
 const hapLbl = (() => { const l = document.createElement("label"); l.setAttribute("aria-hidden", "true"); l.style.cssText = "position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
   const i = document.createElement("input"); i.type = "checkbox"; i.setAttribute("switch", ""); i.tabIndex = -1; l.appendChild(i); document.body.appendChild(l); return l; })();
-function haptic(kind) { try {
+let HAP = (() => { try { return localStorage.getItem("gu_nohap") !== "1"; } catch (e) { return true; } })();
+function haptic(kind) { if (!HAP) return; try {
   if (navigator.vibrate) { navigator.vibrate(kind === "err" ? [18, 50, 18] : kind === "ok" ? [12, 40, 24] : 9); return; }
   hapLbl.click(); if (kind === "err" || kind === "ok") setTimeout(() => hapLbl.click(), 110);
 } catch (e) {} }
@@ -306,10 +307,12 @@ async function buildPlan() {
   const pi = setInterval(() => setP(pct + (92 - pct) * 0.045), 250);
   const t0 = Date.now(); const si = setInterval(() => { if (k < lis.length - 2) { lis[k].className = "ok"; haptic(); k++; lis[k].className = "act"; } }, 1600);
   let failed = null;
-  try { const r = await ai("plan", { answers: ob.a }); P = Object.assign({}, P, { id: U.id, name: ob.a.name, answers: ob.a, plan: r.plan }); }
+  try { const keep = keepOnRebuild(P && P.plan), r = await ai("plan", { answers: ob.a }), np = Object.assign({}, r.plan, keep); if (!Array.isArray(np.habits) || !np.habits.length) np.habits = starterHabits(ob.a);
+    P = Object.assign({}, P, { id: U.id, name: ob.a.name, answers: ob.a, plan: np }); if (Object.keys(keep).length) saveProfile(); }
   catch (e) { failed = e;
-    P = Object.assign({}, P, { id: U.id, name: ob.a.name, answers: ob.a, plan: FALLBACK });
-    await sb.from("profiles").upsert({ id: U.id, name: ob.a.name, answers: ob.a, plan: FALLBACK, updated_at: new Date().toISOString() }); }
+    const fb = starterPlan(ob.a, P && P.plan);
+    P = Object.assign({}, P, { id: U.id, name: ob.a.name, answers: ob.a, plan: fb });
+    await sb.from("profiles").upsert({ id: U.id, name: ob.a.name, answers: ob.a, plan: fb, updated_at: new Date().toISOString() }); }
   const left = 7000 - (Date.now() - t0); if (left > 0) await wait(left);
   clearInterval(pi); clearInterval(si); cache();
   for (; k < lis.length; k++) { lis[k].className = "ok"; if (k + 1 < lis.length) lis[k + 1].className = "act"; await wait(550); }
@@ -365,6 +368,7 @@ function drawList() {
   const hs = habits();
   hs.forEach(x => { const grp = x.group || "Today"; if (grp !== g) { const n = hs.filter(y => (y.group || "Today") === grp), d = n.filter(y => day()[y.id]).length; h += `<div class="grp"><span>${esc(grp)}</span><span>${d}/${n.length}</span></div>`; g = grp; }
     const on = !!day()[x.id]; h += `<button type="button" class="task${on ? " done" : ""}" data-id="${esc(x.id)}" aria-pressed="${on}"><span class="box">${check}</span><span class="tt">${esc(x.text)}</span></button>`; });
+  if (!hs.length) h = `<div class="card empty-list"><div class="el-ic"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg></div><b>Your checklist is empty</b><p class="mute small">Answer a few questions and the AI builds a checklist made for your goals, schedule and skin. Or add your own.</p><button class="btn acc" type="button" id="elBuild">Build my checklist</button><button class="btn text" type="button" id="elOwn">Add my own</button></div>`;
   $("list").innerHTML = h;
 }
 function drawRing(anim) {
@@ -429,14 +433,14 @@ function drawPlan() {
   (p.sections || []).forEach(s => { h += ACC(s.title, s.subtitle, L(s.bullets)); });
   if (p.shopping && p.shopping.length) h += ACC("Shopping list", "Cheapest first", p.shopping.map(i => `<div class="item"><span><b style="font-family:Inter;font-weight:600">${esc(i.item)}</b><small>${esc(i.why)}</small></span><b>${esc(i.price)}</b></div>`).join(""));
   $("routine").innerHTML = h;
-  drawMenu();
+  drawSkinCard(); drawMenu();
 }
 $("seg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const r = b.dataset.s === "food";
   $("seg").classList.toggle("r", r); $("seg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); $("routine").hidden = r; $("food").hidden = !r; });
 function drawMenu() {
   const m = plan().meals || {}, picks = (D[today] && D[today].meals) || [];
   $("menu").innerHTML = Object.entries(m).map(([k, arr]) => `<div class="grp"><span>${esc(k)}</span></div><div class="mgrid">` + (arr || []).map((x, i) => { const id = k + "|" + i;
-    return `<button type="button" class="meal${picks.includes(id) ? " on" : ""}" data-id="${esc(id)}"><b>${esc(x.name)}</b><span class="m">${esc(x.protein)} g<br>${esc(x.cal)} cal</span>${x.desc ? `<small>${esc(x.desc)}</small>` : ""}<span class="pm">${x.prep_min ? "⏱ " + esc(x.prep_min) + " min · " : ""}Tap for how to make it</span></button>`; }).join("") + "</div>").join("");
+    return `<button type="button" class="meal${picks.includes(id) ? " on" : ""}" data-id="${esc(id)}"><b>${esc(x.name)}</b><span class="m">${esc(x.protein)} g<br>${esc(x.cal)} cal</span>${x.desc ? `<small>${esc(x.desc)}</small>` : ""}<span class="pm">${x.prep_min ? "⏱ " + esc(x.prep_min) + " min · " : ""}Tap for how to make it</span></button>`; }).join("") + `</div><button type="button" class="more-m" data-more="${esc(k)}"><span class="bl">+ More ${esc(k.toLowerCase())} ideas</span><span class="spin"></span></button>`).join("");
   totals();
 }
 function totals() { const m = plan().meals || {}, picks = (D[today] && D[today].meals) || [], t = plan().targets || {}; let Pp = 0, C = 0;
@@ -561,17 +565,15 @@ document.addEventListener("click", e => { const cm = e.target.closest("[data-cm]
   const c = e.target.closest(".cd[data-k]"); if (!c || c.disabled) return; const k = c.dataset.k; closeSheet(); if (location.hash !== "#today") location.hash = "#today"; setSel(k, k < sel ? -1 : 1); });
 
 /* ---------- sheet + account ---------- */
-function openSheet(html, after) { $("sheetBody").innerHTML = html; calM.calSheet = null; if (after) after(); document.body.classList.add("sheet-on"); }
+function openSheet(html, after, tall) { $("sheet").classList.toggle("tall", !!tall); $("sheetBody").innerHTML = html; calM.calSheet = null; if (after) after(); document.body.classList.add("sheet-on"); }
 function closeSheet() { document.body.classList.remove("sheet-on"); }
 $("sheetBg").addEventListener("click", closeSheet);
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
-$("meBtn").addEventListener("click", () => openSheet(`<h3>${esc((P && P.name) || "Your account")}</h3><p class="mute small">${esc(U && U.email)}</p>
-  <button class="btn ghost" type="button" id="rebuild" style="margin:8px 0">Rebuild my plan</button><p class="mute small">Answer the questions again and the AI writes a new plan. Your history stays.</p>
-  <button class="btn ghost" type="button" id="signout" style="margin:14px 0 6px">Sign out</button><p class="mute small" style="text-align:center">Version ${esc(window.BUILD)}</p>`));
-document.addEventListener("click", async e => { if (e.target.id === "rebuild") { closeSheet(); startOnboarding(P && P.answers); }
-  if (e.target.id === "signout") { closeSheet(); await sb.auth.signOut(); try { localStorage.removeItem(cacheKey()); } catch (er) {} U = null; P = null; D = {}; W = []; PR = []; CH = []; CI = []; showWelcome("up"); } });
+$("meBtn").addEventListener("click", () => openSettings());
+document.addEventListener("click", async e => { if (e.target.closest("#rebuild")) { closeSheet(); startOnboarding(P && P.answers); }
+  if (e.target.closest("#signout")) { closeSheet(); await sb.auth.signOut(); try { localStorage.removeItem(cacheKey()); } catch (er) {} U = null; P = null; D = {}; W = []; PR = []; CH = []; CI = []; showWelcome("up"); } });
 
-function drawAll() { today = dkey(nowDay()); sel = today; drawHead(); drawList(); drawRing(true); drawNow(); drawAlarm(); drawPlan(); drawThread(); drawProducts(); drawCI(); drawW(); drawHustle();
+function drawAll() { document.body.classList.toggle("calm", RM); today = dkey(nowDay()); sel = today; drawHead(); drawList(); drawRing(true); drawNow(); drawAlarm(); drawPlan(); drawThread(); drawProducts(); drawCI(); drawW(); drawHustle();
   $("timeline").innerHTML = (plan().timeline || []).map(r => `<div class="row"><b>${esc(r.when)}</b><span>${esc(r.what)}</span></div>`).join(""); }
 
 /* ---------- times ---------- */
@@ -652,19 +654,264 @@ $("vlist").addEventListener("click", e => {
   const dl = e.target.closest("[data-vdel]"); if (dl) { if (dl.dataset.sure) { VN = VN.filter(x => x.id !== dl.dataset.vdel); cache(); drawHustle(); sb.from("ventures").delete().eq("id", dl.dataset.vdel).then(() => {}); } else { dl.dataset.sure = 1; dl.textContent = "Tap again to delete"; haptic("err"); } }
 });
 
+/* ---------- personal starter checklist (setup builds it; also used if the AI is down) ---------- */
+function starterHabits(a) { a = a || {}; const g = a.goals || [], sk = a.skin || [], hb = a.habits || [], ex = a.extras || [], H = [], add = (id, group, text) => H.push({ id, group, text });
+  const w = a.alarm || a.wake, b = a.bedtime || a.bed, train = a.train_where && a.train_where !== "Not training yet";
+  add("wake", "Morning", w ? "Up at " + fmtT(w) + ", no snooze" : "Up on time, no snooze");
+  add("water", "Morning", "Big glass of water");
+  add("am", "Morning", sk.includes("Dark marks") || g.includes("Fade dark marks") ? "AM skincare + SPF (dark marks need it daily)" : "AM skincare + SPF");
+  if (g.includes("Build muscle") || g.includes("Lose fat")) add("protein", "Day", "Hit your protein goal");
+  add("meals", "Day", a.appetite === "Big" ? "4 real meals, no skipping" : a.appetite === "Small" ? "3 meals, even when you're not hungry" : "3 real meals");
+  add(train ? "train" : "walk", "Day", train ? "Train (" + (a.train_days || 3) + " days this week)" : "Walk 30 min");
+  if (hb.includes("Caffeine after noon")) add("caf", "Day", "No caffeine after 12pm");
+  if (hb.includes("Soda / sweets")) add("soda", "Day", "No soda or sweets");
+  if (hb.includes("Vape / nicotine")) add("nic", "Day", "Fewer hits than yesterday");
+  if (g.includes("Better posture") || ex.includes("Posture")) add("posture", "Day", "5 min posture work");
+  if (hb.includes("Late-night snacks")) add("snack", "Night", "Kitchen closed after dinner");
+  add("phone", "Night", hb.includes("Phone in bed") ? "Phone charges outside the bedroom" : "Phone away 1 hour before bed");
+  add("pm", "Night", sk.includes("Acne") || g.includes("Clear skin") ? "PM skincare, clean pillowcase every few days" : "PM skincare");
+  if (g.includes("Fix under-eyes") || sk.includes("Puffy eyes") || sk.includes("Under-eye circles")) add("eyes", "Night", "Eye cream, sleep a bit elevated");
+  add("teeth", "Night", g.includes("Whiter teeth") || ex.includes("Teeth") ? "Brush + floss, whitening strip if it's your day" : "Brush + floss");
+  add("bed", "Night", b ? "Lights out by " + fmtT(b, 1) : "Lights out on time");
+  return H; }
+function starterPlan(a, old) { a = a || {}; const t = Object.assign({}, FALLBACK.targets);
+  if (a.alarm || a.wake) t.wake = a.alarm || a.wake; if (a.bedtime || a.bed) t.bed = a.bedtime || a.bed; if (a.train_days) t.gym_days = +a.train_days || 3;
+  return Object.assign({}, FALLBACK, { targets: t, habits: starterHabits(a) }, keepOnRebuild(old)); }
+function keepOnRebuild(old) { const k = {}; if (old && Array.isArray(old.skin_scans) && old.skin_scans.length) k.skin_scans = old.skin_scans; return k; }
+function saveProfile() { cache(); return sb.from("profiles").upsert({ id: U.id, name: P.name, answers: P.answers || {}, plan: P.plan, updated_at: new Date().toISOString() }).then(r => { if (r.error) toast("Couldn't sync. Check your connection.", 1); }); }
+document.addEventListener("click", e => {
+  if (e.target.closest("#elBuild")) { haptic(); startOnboarding(P && P.answers); }
+  if (e.target.closest("#elOwn")) { haptic(); openChecklist(); }
+});
+
+/* ---------- more meal ideas ---------- */
+$("menu").addEventListener("click", async e => { const b = e.target.closest("[data-more]"); if (!b) return; e.stopPropagation(); const k = b.dataset.more; busy(b, true); haptic();
+  try { const have = ((plan().meals || {})[k] || []).map(x => x.name), r = await ai("meals", { slot: k, have }), add = (r.meals || []).filter(x => x && x.name);
+    if (!add.length) throw new Error("No new ideas came back. Try again.");
+    P.plan = Object.assign({}, plan(), { meals: Object.assign({}, plan().meals, { [k]: [...((plan().meals || {})[k] || []), ...add] }) });
+    saveProfile(); haptic("ok"); drawMenu(); toast(add.length + " new " + k.toLowerCase() + " ideas added"); }
+  catch (er) { haptic("err"); toast(er.message, 1); busy(b, false); } }, true);
+
+/* ---------- settings ---------- */
+const chev = '<svg class="ic chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
+const tgl = (id, on) => `<label class="tgl"><input type="checkbox" id="${id}"${on ? " checked" : ""}><i></i></label>`;
+function openSettings() { haptic(); const nm = (P && P.name) || "", init = (nm || (U && U.email) || "?").trim().charAt(0).toUpperCase(), n = habits().length;
+  openSheet(`<div class="set">
+    <div class="set-head"><div class="avatar big">${esc(init)}</div><div><h3>${esc(nm || "Your account")}</h3><p class="mute small">${esc(U && U.email)}</p></div></div>
+    <p class="set-lbl">Profile</p><div class="set-g">
+      <label class="set-row"><span>Name</span><input id="stName" value="${esc(nm)}" placeholder="First name" autocomplete="given-name"></label>
+      <button class="set-row" type="button" id="rebuild"><span>Redo setup questions<small>The AI rebuilds your plan. History stays.</small></span>${chev}</button>
+      <button class="set-row" type="button" id="stList"><span>Edit my checklist<small>${n ? n + " habits" : "Empty"}</small></span>${chev}</button>
+      <button class="set-row" type="button" id="stScan"><span>Scan my skin<small>Front and side photos, AI routine</small></span>${chev}</button></div>
+    <p class="set-lbl">Sleep and alarm</p><div class="set-g">
+      <label class="set-row"><span>Wake up</span><input type="time" id="stWake" value="${esc(to24(wakeT()))}"></label>
+      <label class="set-row"><span>Lights out</span><input type="time" id="stBed" value="${esc(to24(bedT(), 1))}"></label>
+      <button class="set-row" type="button" id="stAlarm"><span>Set up the alarm Shortcut again</span>${chev}</button></div>
+    <p class="set-lbl">App</p><div class="set-g">
+      <div class="set-row"><span>Haptics<small>Little taps when you check things off</small></span>${tgl("stHap", HAP)}</div>
+      <div class="set-row"><span>Full animations<small>Turn off for a calmer, faster app</small></span>${tgl("stAnim", !RM)}</div></div>
+    <p class="set-lbl">Account</p><div class="set-g">
+      <button class="set-row" type="button" id="stPw"><span>Change password</span>${chev}</button>
+      <div id="pwBox" hidden class="set-pw"><input type="password" id="stPwIn" autocomplete="new-password" placeholder="New password (8+ characters)"><button class="btn acc sm" type="button" id="stPwGo"><span class="bl">Save</span><span class="spin"></span></button></div>
+      <button class="set-row" type="button" id="signout"><span>Sign out</span>${chev}</button>
+      <button class="set-row danger" type="button" id="stWipe"><span>Erase my data<small>Deletes your plan, days, photos list, chats and hustles</small></span></button></div>
+    <p class="mute small" style="text-align:center;margin-top:16px">Glow Up · version ${esc(window.BUILD)}</p></div>`, null, 1); }
+document.addEventListener("change", e => { const id = e.target.id;
+  if (id === "stName") { const v = e.target.value.trim(); if (!v) return; P.name = v; P.answers = Object.assign({}, P.answers, { name: v }); saveProfile(); drawHead(); toast("Name saved"); }
+  if (id === "stWake" || id === "stBed") { const v = e.target.value; if (!v) return; const f = fmtT(v, id === "stBed");
+    P.answers = Object.assign({}, P.answers, id === "stWake" ? { alarm: f } : { bedtime: f });
+    P.plan = Object.assign({}, plan(), { targets: Object.assign({}, plan().targets, id === "stWake" ? { wake: f } : { bed: f }) });
+    saveProfile(); drawAlarm(); drawHead(); drawNow(); haptic("ok"); toast(id === "stWake" ? "Wake-up set to " + f : "Lights out set to " + f); }
+  if (id === "stHap") { HAP = e.target.checked; try { localStorage.setItem("gu_nohap", HAP ? "0" : "1"); } catch (er) {} haptic("ok"); }
+  if (id === "stAnim") { RM = !e.target.checked; try { localStorage.setItem("gu_calm", RM ? "1" : "0"); } catch (er) {} document.body.classList.toggle("calm", RM); haptic(); } });
+document.addEventListener("click", async e => {
+  if (e.target.closest("#stList")) openChecklist();
+  if (e.target.closest("#stScan")) { closeSheet(); startFaceScan(); }
+  if (e.target.closest("#stAlarm")) { try { localStorage.removeItem("gu_sc"); } catch (er) {} openSheet(alarmHelp(fmtT(wakeT() || "6:30"))); }
+  if (e.target.closest("#stPw")) { $("pwBox").hidden = !$("pwBox").hidden; if (!$("pwBox").hidden) $("stPwIn").focus(); }
+  const pg = e.target.closest("#stPwGo"); if (pg) { const v = $("stPwIn").value; if (v.length < 8) { haptic("err"); toast("Use at least 8 characters.", 1); return; }
+    busy(pg, true); const { error } = await sb.auth.updateUser({ password: v }); busy(pg, false);
+    if (error) { haptic("err"); toast(error.message, 1); } else { haptic("ok"); $("stPwIn").value = ""; $("pwBox").hidden = true; toast("Password changed"); } }
+  const w = e.target.closest("#stWipe"); if (w) { if (!w.dataset.sure) { w.dataset.sure = 1; haptic("err"); w.querySelector("span").firstChild.textContent = "Tap again to erase everything"; setTimeout(() => { if (w.isConnected) { delete w.dataset.sure; w.querySelector("span").firstChild.textContent = "Erase my data"; } }, 4000); return; }
+    busy(w, true); try { await Promise.all(["days", "weights", "products", "checkins", "chat", "ventures"].map(t => sb.from(t).delete().eq("user_id", U.id))); await sb.from("profiles").delete().eq("id", U.id); } catch (er) {}
+    try { localStorage.removeItem(cacheKey()); } catch (er) {} P = null; D = {}; W = []; PR = []; CH = []; CI = []; VN = []; closeSheet(); toast("Your data is erased. Let's set you up again."); startOnboarding(null, "up"); }
+});
+
+/* checklist editor */
+const GROUPS = ["Morning", "Day", "Night"];
+function openChecklist() { const hs = habits();
+  openSheet(`<div class="set"><button class="set-back" type="button" id="clBack"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Settings</button>
+    <h3>Your checklist</h3><p class="mute small">Your daily habits. Change the words, remove what doesn't fit, or add your own.</p>
+    ${GROUPS.map(g => { const list = hs.filter(h => (GROUPS.includes(h.group) ? h.group : "Day") === g); return `<p class="set-lbl">${g}</p><div class="set-g cl-g">${list.map(h => `<div class="cl-row"><input data-hid="${esc(h.id)}" value="${esc(h.text)}" aria-label="Habit"><button type="button" class="cl-del" data-hdel="${esc(h.id)}" aria-label="Remove ${esc(h.text)}"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("") || `<p class="mute small" style="margin:12px 14px">Nothing here yet.</p>`}</div>`; }).join("")}
+    <p class="set-lbl">Add a habit</p><div class="set-g set-add"><input id="clNew" placeholder="e.g. Stretch 5 min" maxlength="60"><select id="clGrp">${GROUPS.map(g => `<option>${g}</option>`).join("")}</select><button class="btn acc sm" type="button" id="clAdd">Add</button></div>
+    ${P && P.answers ? `<button class="btn text" type="button" id="clAuto">Rebuild it for me from my answers</button>` : ""}</div>`, null, 1); }
+function setHabits(list) { P = P || { id: U.id, answers: {} }; P.plan = Object.assign({}, plan(), { habits: list }); saveProfile(); drawList(); drawRing(false); }
+document.addEventListener("change", e => { const i = e.target.closest("[data-hid]"); if (!i) return; const v = i.value.trim(); if (!v) return; setHabits(habits().map(h => h.id === i.dataset.hid ? Object.assign({}, h, { text: v }) : h)); toast("Saved"); });
+document.addEventListener("click", e => {
+  if (e.target.closest("#clBack")) { haptic(); openSettings(); }
+  const d = e.target.closest("[data-hdel]"); if (d) { haptic(); const row = d.closest(".cl-row"); row.classList.add("gone"); setTimeout(() => { setHabits(habits().filter(h => h.id !== d.dataset.hdel)); openChecklist(); }, 260); }
+  if (e.target.closest("#clAdd")) { const t = $("clNew").value.trim(); if (!t) { haptic("err"); $("clNew").focus(); return; } haptic("ok");
+    const g = $("clGrp").value, list = habits().slice(), id = "c" + Date.now().toString(36), at = list.map(h => h.group).lastIndexOf(g);
+    const item = { id, group: g, text: t }; if (at >= 0) list.splice(at + 1, 0, item); else list.push(item); list.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));
+    setHabits(list); openChecklist(); }
+  if (e.target.closest("#clAuto")) { haptic("ok"); setHabits(starterHabits(P.answers)); openChecklist(); toast("Checklist rebuilt from your answers"); }
+});
+
+/* ---------- face scan: guided front / left / right capture, scan animation, AI skin read ---------- */
+const FS_STEPS = [
+  { k: "front", t: "Look straight ahead", s: "Fit your face inside the oval. Hair off your forehead." },
+  { k: "left", t: "Turn your head left", s: "Slowly, until your right cheek faces the camera." },
+  { k: "right", t: "Now turn right", s: "Slowly, until your left cheek faces the camera." }];
+let fs = null;
+function fsEl() { let o = $("fs"); if (!o) { o = document.createElement("div"); o.id = "fs"; o.className = "fs"; document.body.appendChild(o); } return o; }
+function fsShow(html, cls) { const o = fsEl(); o.className = "fs on " + (cls || ""); o.innerHTML = `<button class="fs-x" type="button" id="fsX" aria-label="Close"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="fs-body">${html}</div>`; o.scrollTop = 0; document.body.classList.add("fs-open"); }
+function fsClose() { if (fs && fs.stream) fs.stream.getTracks().forEach(t => t.stop()); if (fs) fs.dead = true; fs = null; const o = $("fs"); if (o) { o.classList.add("out"); setTimeout(() => o.remove(), 350); } document.body.classList.remove("fs-open"); }
+function startFaceScan() { haptic(); fs = { shots: [], dead: false };
+  fsShow(`<div class="fs-intro"><div class="fs-face"><svg viewBox="0 0 120 150"><ellipse cx="60" cy="75" rx="44" ry="58"/><path d="M44 66h0M76 66h0M48 104q12 9 24 0"/></svg><i class="sweep"></i></div>
+    <p class="eyebrow">Skin scan</p><h2>3 quick photos. Your routine, fixed.</h2><p class="mute">Front, left side, right side. The AI looks at texture, oil, dark marks and under-eyes, then builds your skincare around what it sees.</p>
+    <ul class="fs-tips"><li><b>Face a window</b><span>Soft daylight, no lamp behind you</span></li><li><b>Clean face</b><span>No makeup, glasses off</span></li><li><b>Hold the phone at eye level</b><span>About an arm's length away</span></li></ul>
+    <button class="btn acc big" type="button" id="fsGo"><span class="bl">Start scan</span><span class="spin"></span></button>
+    <p class="mute small" style="text-align:center">Photos stay private to your account. This is skincare advice, not a diagnosis.</p></div>`, "intro"); }
+async function fsCamera() { const b = $("fsGo"); if (b) busy(b, true);
+  try { if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("no camera api");
+    fs.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 1706 } }, audio: false }); fs.cam = true; }
+  catch (e) { fs.cam = false; }
+  if (!fs || fs.dead) { if (fs && fs.stream) fs.stream.getTracks().forEach(t => t.stop()); return; }
+  fs.i = 0; fs.shots = []; fsStepView(); }
+function fsStepView() { const st = FS_STEPS[fs.i], dir = st.k === "front" ? "" : st.k; fs.vid = (fs.vid || 0) + 1;
+  fsShow(`<div class="fs-cam ${dir}">
+      ${fs.cam ? `<video id="fsV" playsinline muted autoplay></video>` : `<div class="fs-nocam"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg></div>`}
+      <svg class="fs-mask" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><path fill-rule="evenodd" d="M0 0h300v400H0z M150 52a104 140 0 1 0 0.01 0z"/><ellipse class="fs-oval" cx="150" cy="192" rx="104" ry="140"/><path class="fs-prog" id="fsProg" d="M150 52a104 140 0 1 1 -0.01 0" pathLength="100"/></svg>
+      <div class="fs-arrows" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="fs-count" id="fsCount"></div><div class="fs-flash" id="fsFlash"></div></div>
+    <div class="fs-guide" id="fsGuide"><p class="eyebrow">Step ${fs.i + 1} of 3</p><h2>${st.t}</h2><p class="mute" id="fsSub">${st.s}</p></div>
+    <div class="fs-dots">${FS_STEPS.map((x, j) => `<span class="${j < fs.i ? "ok" : j === fs.i ? "on" : ""}">${fs.shots[j] ? `<img src="${fs.shots[j].data}" alt="">` : ""}<small>${x.k}</small></span>`).join("")}</div>
+    ${fs.cam ? `<button class="btn text" type="button" id="fsNow">Take it now</button>` : `<button class="btn acc big" type="button" id="fsPick">Take ${st.k} photo</button><p class="mute small" style="text-align:center">Camera preview isn't available here, so your camera app opens instead.</p>`}`, "cam");
+  if (fs.cam) { const v = $("fsV"); v.srcObject = fs.stream; v.play().catch(() => {}); fsCountdown(); } }
+async function fsCountdown() { const my = fs, i = fs.i, vid = fs.vid, turn = FS_STEPS[i].k !== "front", live = () => fs && fs === my && fs.vid === vid && !fs.taking && $("fsSub");
+  await wait(turn ? 2600 : 1800); if (!live()) return;
+  $("fsSub").textContent = "Hold still…"; const pr = $("fsProg"), c = $("fsCount"); pr.classList.add("go");
+  for (let n = 3; n >= 1; n--) { if (!live()) return; c.textContent = n; c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop"); haptic(); await wait(1000); }
+  if (live()) fsSnap(); }
+async function fsSnap() { if (!fs || fs.taking) return; fs.taking = true; const v = $("fsV");
+  const vw = v.videoWidth || 720, vh = v.videoHeight || 960, ar = 3 / 4; let sw = vw, sh = vw / ar; if (sh > vh) { sh = vh; sw = vh * ar; }
+  const cv = document.createElement("canvas"), W2 = Math.min(768, Math.round(sw)); cv.width = W2; cv.height = Math.round(W2 / ar);
+  cv.getContext("2d").drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, cv.width, cv.height);
+  const data = cv.toDataURL("image/jpeg", 0.85); fsGot({ data, b64: data.split(",")[1] }); }
+async function fsGot(shot) { const f = $("fsFlash"); if (f) { f.classList.remove("go"); void f.offsetWidth; f.classList.add("go"); }
+  haptic("ok"); fs.shots[fs.i] = shot; const dot = document.querySelectorAll(".fs-dots span")[fs.i]; if (dot) { dot.className = "ok pop"; dot.insertAdjacentHTML("afterbegin", `<img src="${shot.data}" alt="">`); }
+  const g = $("fsGuide"); if (g) g.innerHTML = `<p class="eyebrow">Step ${fs.i + 1} of 3</p><h2>Got it ✓</h2><p class="mute">${fs.i < 2 ? "Next angle coming up." : "That's all three."}</p>`;
+  if (fs.redo) { fs.redo = false; await wait(800); if (!fs) return; fs.taking = false; fsReview(); return; }
+  await wait(1100); if (!fs) return; fs.taking = false;
+  if (fs.i < 2) { fs.i++; fsStepView(); } else fsReview(); }
+function fsReview() { if (fs.stream) { fs.stream.getTracks().forEach(t => t.stop()); fs.stream = null; }
+  fsShow(`<p class="eyebrow">Check your photos</p><h2>Look clear?</h2><p class="mute">Blurry or dark photos give a weaker read. Retake any of them.</p>
+    <div class="fs-review">${FS_STEPS.map((x, j) => `<button type="button" class="fs-rv" data-retake="${j}" style="animation-delay:${j * 0.12}s"><img src="${fs.shots[j].data}" alt="${x.k} photo"><small>${x.k}</small><span>Retake</span></button>`).join("")}</div>
+    <button class="btn acc big" type="button" id="fsAnalyze">Analyze my skin</button>`, "review"); }
+async function fsAnalyze() { const front = fs.shots[0].data, my = fs;
+  const pts = []; for (let r = 0; r < 9; r++) for (let c = 0; c < 7; c++) { const y = 0.16 + r * 0.085, half = Math.sqrt(Math.max(0, 1 - ((y - 0.5) / 0.38) ** 2)) * 0.32, x = 0.5 + (c / 6 - 0.5) * 2 * half; if (half > 0.06) pts.push([x * 300 + (Math.random() - .5) * 8, y * 400 + (Math.random() - .5) * 8]); }
+  const lines = []; pts.forEach((p, i) => pts.slice(i + 1).forEach(q => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < 44) lines.push([p, q]); }));
+  const LBL = ["Mapping your face", "Checking texture and pores", "Reading tone and dark marks", "Looking at under-eyes", "Writing your routine"];
+  fsShow(`<div class="fs-an"><div class="fs-pic"><img src="${front}" alt=""><svg class="mesh" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice">${lines.map((l, i) => `<line x1="${l[0][0].toFixed(1)}" y1="${l[0][1].toFixed(1)}" x2="${l[1][0].toFixed(1)}" y2="${l[1][1].toFixed(1)}" style="animation-delay:${(0.3 + i * 0.006).toFixed(3)}s"/>`).join("")}${pts.map((p, i) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.2" style="animation-delay:${(0.2 + i * 0.03).toFixed(2)}s"/>`).join("")}</svg><div class="laser"></div><i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i></div>
+    <div class="fs-thumbs">${fs.shots.map((s, j) => `<img src="${s.data}" alt="" style="animation-delay:${j * 0.6}s">`).join("")}</div>
+    <h2 class="fs-an-t">Scanning your skin</h2><ul class="bsteps" id="fsSteps">${LBL.map(t => `<li><i></i>${t}</li>`).join("")}</ul></div>`, "an");
+  const lis = [...$("fsSteps").children]; let k = 0; lis[0].className = "act";
+  const iv = setInterval(() => { if (k < lis.length - 2) { lis[k].className = "ok"; haptic(); k++; lis[k].className = "act"; } }, 1700), t0 = Date.now();
+  let res = null, err = null;
+  try { res = (await ai("skin", { images: fs.shots.map(s => s.b64) })).skin; } catch (e) { err = e; }
+  const left = 8000 - (Date.now() - t0); if (left > 0) await wait(left); clearInterval(iv);
+  if (!fs || fs !== my) return;
+  if (err || !res) { haptic("err"); fsShow(`<div class="fs-fail"><h2>Couldn't finish the scan</h2><p class="mute">${esc(err ? err.message : "No result came back.")}</p><button class="btn acc big" type="button" id="fsAnalyze">Try again</button><button class="btn text" type="button" id="fsX2">Close</button></div>`, "review"); return; }
+  for (; k < lis.length; k++) { lis[k].className = "ok"; if (k + 1 < lis.length) lis[k + 1].className = "act"; haptic(); await wait(450); }
+  await wait(500);
+  const scan = Object.assign({ at: new Date().toISOString(), photos: [] }, res);
+  if (!DEMO) { try { const ts = Date.now(); for (let j = 0; j < 3; j++) { const path = U.id + "/skin/" + ts + "-" + FS_STEPS[j].k + ".jpg"; const up = await sb.storage.from("photos").upload(path, toBlob(fs.shots[j].data), { contentType: "image/jpeg" }); if (!up.error) scan.photos.push(path); } } catch (e) {} }
+  P.plan = Object.assign({}, plan(), { skin_scans: [scan, ...((plan().skin_scans) || [])].slice(0, 8) }); saveProfile(); drawSkinCard();
+  haptic("ok"); fsResult(scan, front); setTimeout(confetti, 300); }
+const LV = { Mild: "lv1", Moderate: "lv2", Noticeable: "lv3" };
+function fsResult(s, img) { fs = fs || { shots: [] };
+  const d = new Date(s.at || Date.now()).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  fsShow(`<div class="fs-res"><div class="fs-rhead">${img ? `<img src="${img}" alt="">` : `<div class="fs-noimg"><svg viewBox="0 0 120 150"><ellipse cx="60" cy="75" rx="44" ry="58"/></svg></div>`}<div><p class="eyebrow">Skin scan · ${esc(d)}</p><h2>Your skin read</h2>${s.skin_type ? `<span class="chip">Skin type <b>${esc(s.skin_type)}</b></span>` : ""}</div></div>
+    <p class="fs-sum">${esc(s.summary || "")}</p>${s.photo_quality && !/^good/i.test(s.photo_quality) ? `<p class="small" style="color:var(--warn)">Photo note: ${esc(s.photo_quality)}</p>` : ""}
+    ${(s.strengths || []).length ? `<h3>Already good</h3><div class="fs-good">${s.strengths.map(x => `<span>✓ ${esc(x)}</span>`).join("")}</div>` : ""}
+    ${(s.concerns || []).length ? `<h3>What to work on</h3>${s.concerns.map((c, i) => `<div class="fs-c" style="animation-delay:${i * 0.1}s"><div class="fs-ch"><b>${esc(c.issue)}</b><span class="lv ${LV[c.level] || "lv1"}">${esc(c.level || "Mild")}</span></div><small class="mute">${esc(c.area || "")}</small><p>${esc(c.note || "")}</p>${c.fix ? `<p class="fix">${esc(c.fix)}</p>` : ""}</div>`).join("")}` : ""}
+    <h3>Your routine</h3><div class="fs-rt"><div><b>Morning</b>${O(s.am)}</div><div><b>Night</b>${O(s.pm)}</div></div>
+    ${(s.weekly || []).length ? `<p class="small"><b>Once or twice a week:</b> ${esc(s.weekly.join(", "))}</p>` : ""}
+    ${(s.look_for || []).length ? `<h3>What to look for</h3>${s.look_for.map(x => `<div class="item"><span><b style="font-family:Inter;font-weight:600">${esc(x.type)}</b><small>${esc(x.why)}</small></span><span class="chip">${esc(x.ingredient)}</span></div>`).join("")}` : ""}
+    ${s.see_derm ? `<div class="fs-derm"><b>Worth a dermatologist visit</b><p class="small">${esc(s.see_derm)}</p></div>` : ""}
+    ${s.notes ? `<p class="mute small">${esc(s.notes)}</p>` : ""}
+    <button class="btn acc big" type="button" id="fsUse">Use this routine</button><button class="btn text" type="button" id="fsX2">Done</button>
+    <p class="mute small" style="text-align:center">Skincare advice from photos, not a medical diagnosis.</p></div>`, "res");
+  fs.view = s; }
+function useScan(s) { const p = plan(), hs = habits().slice();
+  if (!hs.some(h => h.id === "am")) hs.unshift({ id: "am", group: "Morning", text: "AM skincare + SPF" });
+  if (!hs.some(h => h.id === "pm")) hs.push({ id: "pm", group: "Night", text: "PM skincare" });
+  (s.habits || []).slice(0, 2).forEach((t, i) => { if (!hs.some(h => h.text === t)) hs.push({ id: "sk" + i + Date.now().toString(36), group: "Night", text: t }); });
+  hs.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));
+  P.plan = Object.assign({}, p, { habits: hs, skincare: { am: s.am || [], pm: s.pm || [], notes: [s.weekly && s.weekly.length ? "Weekly: " + s.weekly.join(", ") + "." : "", s.notes || ""].join(" ").trim() } });
+  saveProfile(); drawAll(); }
+document.addEventListener("click", e => {
+  if (e.target.closest("#fsX,#fsX2")) { haptic(); fsClose(); }
+  if (e.target.closest("#fsGo")) { haptic(); fsCamera(); }
+  if (e.target.closest("#fsNow") && fs && !fs.taking) fsSnap();
+  if (e.target.closest("#fsPick")) pickPhoto(async f => { try { const sh = await shrink(f, 768); fsGot(sh); } catch (er) { toast(er.message, 1); } });
+  const rt = e.target.closest("[data-retake]"); if (rt) { haptic(); fs.i = +rt.dataset.retake; fs.redo = true;
+    (fs.cam === false ? Promise.resolve() : navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false }).then(st => { fs.stream = st; fs.cam = true; }).catch(() => { fs.cam = false; })).then(() => { if (fs) fsStepView(); }); }
+  if (e.target.closest("#fsAnalyze")) { haptic(); fsAnalyze(); }
+  if (e.target.closest("#fsUse") && fs && fs.view) { useScan(fs.view); haptic("ok"); fsClose(); location.hash = "#plan"; toast("Routine updated. It's in your Plan and checklist."); }
+  if (e.target.closest("#skGo")) startFaceScan();
+  const sv = e.target.closest("[data-scan]"); if (sv) { const s = (plan().skin_scans || [])[+sv.dataset.scan]; if (s) { haptic(); fs = { shots: [] }; fsResult(s, null); } }
+});
+function drawSkinCard() { const el = $("skinCard"); if (!el) return; const sc = plan().skin_scans || [], s = sc[0];
+  el.innerHTML = s ? `<div class="sk-top"><div class="sk-ic"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="4"/></svg></div><div><div class="kicker">Last skin scan · ${esc(new Date(s.at).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}</div><b>${(s.concerns || []).length ? (s.concerns || []).length + " things to work on" : "Looking good"}${s.skin_type ? " · " + esc(s.skin_type) : ""}</b></div></div>
+    <div class="sk-btns"><button class="btn ghost sm" type="button" data-scan="0">See results</button><button class="btn acc sm" type="button" id="skGo">Scan again</button></div>`
+    : `<div class="sk-top"><div class="sk-ic pulse"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="4"/></svg></div><div><div class="kicker">New · Skin scan</div><b>Scan your face, get a routine made for your skin</b></div></div>
+    <button class="btn acc" type="button" id="skGo">Start skin scan</button>`; }
+
 /* ---------- starter plan (used if the AI is unreachable) ---------- */
 const FALLBACK = {
   summary: "A starter plan built on the basics that do most of the work: sleep, training, food and skincare. Rebuild it with AI any time from your account.",
   targets: { protein_g: 130, calories: 2600, sleep_hours: 8, wake: "6:30", bed: "10:30", gym_days: 3, goal: "Build the daily basics" },
-  habits: [{ id: "wake", group: "Morning", text: "Up on time, no snooze" }, { id: "am", group: "Morning", text: "AM skincare + SPF" }, { id: "water", group: "Morning", text: "Glass of water" },
-    { id: "protein", group: "Day", text: "Hit your protein" }, { id: "meals", group: "Day", text: "3 real meals" }, { id: "caf", group: "Day", text: "No caffeine after 12pm" }, { id: "move", group: "Day", text: "Train or walk 30 min" },
-    { id: "phone", group: "Night", text: "Phone away 1 hour before bed" }, { id: "pm", group: "Night", text: "PM skincare" }, { id: "teeth", group: "Night", text: "Brush + floss" }, { id: "bed", group: "Night", text: "Lights out on time" }],
+  habits: [],
   schedule: [{ time: "6:30", text: "Wake up, water, skincare, SPF" }, { time: "7:00", text: "Breakfast with protein" }, { time: "12:00", text: "Lunch. Caffeine cutoff", flex: true }, { time: "5:30", text: "Train (3 days a week)", flex: true }, { time: "7:00", text: "Dinner" }, { time: "9:30", text: "Phone away, lights dim" }, { time: "10:00", text: "PM skincare, brush, floss" }, { time: "10:30", text: "Lights out" }],
   skincare: { am: ["Rinse or gentle cleanser", "Moisturizer", "SPF 30+"], pm: ["Gentle cleanser", "Moisturizer"], notes: "Keep it simple for 2 weeks before adding anything strong." },
   workouts: [{ name: "Workout A", exercises: [{ name: "Push-ups or bench press", sets: "3 × 8–12", why: "Chest and arms" }, { name: "Rows or pulldowns", sets: "3 × 8–12", why: "Back and posture" }, { name: "Squats", sets: "3 × 8–12", why: "Legs" }] },
     { name: "Workout B", exercises: [{ name: "Shoulder press", sets: "3 × 8–12", why: "Shoulders" }, { name: "Romanian deadlift", sets: "3 × 8–10", why: "Hamstrings" }, { name: "Plank", sets: "3 × 45 sec", why: "Core" }] }],
   workout_notes: "Alternate A and B, never two days in a row. Add a rep each session.",
-  meals: { Breakfast: [{ name: "Eggs + toast", desc: "3 eggs, 2 toast, fruit", protein: 30, cal: 550, prep_min: 8, how: ["Scramble 3 eggs in a hot pan with a little butter", "Toast 2 slices while they cook", "Add a banana or any fruit"], buy: "No time: a breakfast sandwich and milk from any coffee shop or gas station" }], Lunch: [{ name: "Chicken rice bowl", desc: "Chicken, rice, veg", protein: 45, cal: 700, prep_min: 10, how: ["Microwave a pouch of rice (90 sec)", "Add pre-cooked chicken strips", "Throw in frozen veg, microwave 2 min, add sauce"], buy: "Grab it: Chipotle chicken bowl, double chicken" }], Dinner: [{ name: "Protein + carb + veg", desc: "Any lean protein, rice or potatoes, vegetables", protein: 40, cal: 750 }], Snacks: [{ name: "Greek yogurt", desc: "", protein: 15, cal: 150 }, { name: "PB sandwich", desc: "", protein: 15, cal: 450 }] },
+  meals: {
+    Breakfast: [
+      { name: "Eggs + toast", desc: "3 eggs, 2 toast, fruit", protein: 30, cal: 550, prep_min: 8, how: ["Scramble 3 eggs in a hot pan with a little butter", "Toast 2 slices while they cook", "Add a banana or any fruit"], buy: "Breakfast sandwich + milk from any coffee shop or gas station" },
+      { name: "Overnight oats", desc: "Oats, milk, Greek yogurt, berries", protein: 32, cal: 520, prep_min: 5, how: ["Mix 1/2 cup oats, 3/4 cup milk and 1/2 cup Greek yogurt in a jar", "Add berries and a spoon of honey", "Fridge overnight, eat cold"], buy: "Starbucks protein box or a pre-made oat cup at Trader Joe's" },
+      { name: "Breakfast burrito", desc: "Eggs, cheese, potatoes, salsa", protein: 35, cal: 650, prep_min: 12, how: ["Scramble 3 eggs with cheese", "Microwave frozen hash browns or diced potatoes", "Roll in a large tortilla with salsa"], buy: "Frozen breakfast burritos (Costco, Trader Joe's), 2 min in the microwave" },
+      { name: "Protein shake + banana", desc: "Fast, zero cooking", protein: 30, cal: 400, prep_min: 2, how: ["Blend 1 scoop protein with milk", "Add a banana and peanut butter if you're hungry"], buy: "Fairlife or Premier protein shake from any grocery store" },
+      { name: "Greek yogurt bowl", desc: "Yogurt, granola, fruit, honey", protein: 28, cal: 450, prep_min: 3, how: ["1 cup Greek yogurt in a bowl", "Top with granola, fruit and honey"], buy: "Grab-and-go parfait cup at any grocery store" },
+      { name: "Bagel + egg + cheese", desc: "Toasted bagel sandwich", protein: 25, cal: 520, prep_min: 7, how: ["Toast a bagel", "Fry 2 eggs and melt a cheese slice on top", "Stack it, add hot sauce"], buy: "Bagel shop or Dunkin' egg and cheese bagel" }],
+    Lunch: [
+      { name: "Chicken rice bowl", desc: "Chicken, rice, veg", protein: 45, cal: 700, prep_min: 10, how: ["Microwave a pouch of rice (90 sec)", "Add pre-cooked chicken strips", "Throw in frozen veg, microwave 2 min, add sauce"], buy: "Chipotle chicken bowl, double chicken" },
+      { name: "Turkey wrap", desc: "Turkey, cheese, lettuce, tortilla", protein: 35, cal: 550, prep_min: 5, how: ["Lay 4 slices turkey and a cheese slice on a big tortilla", "Add lettuce, tomato and mustard or mayo", "Roll tight and cut in half"], buy: "Subway turkey footlong or a pre-made wrap from the deli" },
+      { name: "Tuna or chicken salad sandwich", desc: "Canned protein, bread, chips on the side", protein: 35, cal: 600, prep_min: 5, how: ["Mix a can of tuna or chicken with mayo, salt and pepper", "Spread on 2 slices of bread with lettuce"], buy: "Deli sandwich from the grocery store" },
+      { name: "Burrito bowl at home", desc: "Rice, beans, ground beef, salsa", protein: 40, cal: 750, prep_min: 15, how: ["Brown ground beef with taco seasoning", "Warm rice and black beans", "Bowl it with salsa, cheese and lettuce"], buy: "Chipotle or Qdoba bowl" },
+      { name: "Grilled chicken salad", desc: "Big salad, real protein", protein: 40, cal: 500, prep_min: 8, how: ["Bagged salad mix in a bowl", "Add sliced rotisserie chicken", "Top with cheese, croutons and dressing"], buy: "Rotisserie chicken + salad kit from any grocery store" },
+      { name: "Teriyaki chicken + rice", desc: "Takeout-style, easy at home", protein: 42, cal: 720, prep_min: 15, how: ["Cook bite-size chicken in a pan 6 to 8 min", "Pour in bottled teriyaki sauce", "Serve over rice with frozen broccoli"], buy: "Any teriyaki spot, chicken plate" }],
+    Dinner: [
+      { name: "Steak, potatoes, veg", desc: "Classic plate", protein: 45, cal: 800, prep_min: 25, how: ["Season a steak with salt and pepper", "Sear 3 to 4 min a side in a hot pan, rest 5 min", "Microwave or roast potatoes and frozen veg"], buy: "Steak bowl at a fast-casual spot" },
+      { name: "Salmon + rice", desc: "Good fats for skin", protein: 38, cal: 650, prep_min: 18, how: ["Season salmon, bake at 400°F for 12 to 15 min", "Cook rice or use a rice pouch", "Add steamed broccoli and lemon"], buy: "Poke bowl with salmon" },
+      { name: "Pasta with meat sauce", desc: "Big, cheap, filling", protein: 40, cal: 850, prep_min: 20, how: ["Boil pasta", "Brown ground beef or turkey, add jarred marinara", "Mix together, top with parmesan"], buy: "Frozen pasta meal plus a protein shake on the side" },
+      { name: "Chicken stir-fry", desc: "Chicken, veg, rice or noodles", protein: 42, cal: 700, prep_min: 15, how: ["Cook sliced chicken in a hot pan", "Add frozen stir-fry veg and soy sauce", "Serve over rice or noodles"], buy: "Panda Express: double teriyaki chicken + veg" },
+      { name: "Tacos", desc: "Ground beef or chicken, tortillas", protein: 38, cal: 700, prep_min: 15, how: ["Brown meat with taco seasoning", "Warm tortillas in a dry pan", "Top with cheese, lettuce, salsa"], buy: "Taco shop: 3 carne asada or chicken tacos" },
+      { name: "Sheet-pan chicken + potatoes", desc: "One pan, little cleanup", protein: 45, cal: 750, prep_min: 35, how: ["Toss chicken thighs and chopped potatoes in oil and seasoning", "Spread on a sheet pan", "Bake at 425°F for 30 min"], buy: "Rotisserie chicken + microwave potatoes" }],
+    Snacks: [
+      { name: "Greek yogurt", desc: "Plain or flavored cup", protein: 15, cal: 150, prep_min: 0, how: ["Grab a cup, add honey or fruit if you want"], buy: "Any grocery store, single cups" },
+      { name: "PB sandwich", desc: "Peanut butter on bread", protein: 15, cal: 450, prep_min: 2, how: ["2 slices bread, 2 tbsp peanut butter", "Add banana slices or jam"], buy: "Uncrustables (frozen aisle)" },
+      { name: "Beef jerky", desc: "High protein, no prep", protein: 15, cal: 120, prep_min: 0, how: ["Open the bag"], buy: "Any gas station or grocery store" },
+      { name: "String cheese + apple", desc: "Quick, light", protein: 8, cal: 180, prep_min: 1, how: ["2 string cheese and an apple"], buy: "Any grocery store" },
+      { name: "Protein bar", desc: "Keep one in your bag", protein: 20, cal: 220, prep_min: 0, how: ["Pick one with 15 g+ protein and under 10 g sugar"], buy: "Quest, Barebells or Kirkland bars" },
+      { name: "Hard-boiled eggs", desc: "Make a batch for the week", protein: 12, cal: 140, prep_min: 12, how: ["Boil eggs 10 min", "Ice water 5 min, peel, keep in the fridge"], buy: "Pre-peeled eggs (Costco, Trader Joe's)" },
+      { name: "Cottage cheese + fruit", desc: "Slow protein, good before bed", protein: 14, cal: 180, prep_min: 1, how: ["1/2 cup cottage cheese", "Top with pineapple or berries"], buy: "Good Culture cups" },
+      { name: "Trail mix", desc: "Nuts, raisins, chocolate", protein: 7, cal: 300, prep_min: 0, how: ["A small handful (1/4 cup) is a serving"], buy: "Any grocery or gas station" },
+      { name: "Hummus + pretzels", desc: "Crunchy, filling", protein: 7, cal: 260, prep_min: 1, how: ["Single-serve hummus cup with a handful of pretzels or carrots"], buy: "Snack packs at any grocery store" },
+      { name: "Chocolate milk", desc: "Easy post-gym", protein: 13, cal: 250, prep_min: 0, how: ["One bottle after training"], buy: "Fairlife chocolate milk" }]
+  },
   sections: [{ title: "Sleep", subtitle: "The main lever", bullets: ["Same wake time every day", "Phone out of the bedroom", "Cool, dark room"] }],
   shopping: [{ item: "SPF 30+ sunscreen", why: "Protects skin every day", price: "$15" }],
   timeline: [{ when: "Week 1", what: "Routine set up, sleep schedule locked in" }, { when: "Month 1", what: "Habits feel automatic" }, { when: "Month 3", what: "Visible changes in skin and build" }]
@@ -690,11 +937,13 @@ function makeDemo() {
   return { from: q, auth: { getSession: async () => ({ data: { session: store.get("gu_demo_in", 0) ? { user } : null } }), signInWithPassword: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user }, error: null }; }, signUp: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user, session: { user } }, error: null }; }, signOut: async () => { store.set("gu_demo_in", 0); }, updateUser: async () => ({ error: null }), resetPasswordForEmail: async () => ({ error: null }), onAuthStateChange() {} }, storage: { from: () => ({ upload: async () => ({ error: null }) }) }, _db: db, _save: save };
 }
 async function demoAI(action, p) { const db = store.get("gu_demo_db", {}); db.ventures = db.ventures || []; const save = () => store.set("gu_demo_db", db); await wait(1200);
-  if (action === "plan") { const pl = Object.assign({}, FALLBACK, { summary: "Demo plan for " + (p.answers.name || "you") + "." }); sb.from("profiles").upsert({ id: U.id, name: p.answers.name, answers: p.answers, plan: pl }); return { plan: pl }; }
+  if (action === "plan") { const pl = Object.assign(starterPlan(p.answers), { summary: "Demo plan for " + (p.answers.name || "you") + "." }); sb.from("profiles").upsert({ id: U.id, name: p.answers.name, answers: p.answers, plan: pl }); return { plan: pl }; }
   if (action === "scan") { const row = { id: Math.random().toString(36).slice(2), status: "Want", data: { name: "Azelaic Acid 10%", brand: "The Ordinary", category: "Skincare", verdict: "Buy", score: 9, why: "Fades dark marks and calms breakouts.", howTo: "AM after toner.", watch: "Can tingle at first.", price: "$15" } }; sb.from("products").insert(row); return { product: row }; }
   if (action === "sleep") return { sleep: { wake: "6:30 AM", bed: "10:30 PM", sleep_hours: 8, why: "Demo: fits a 9am start with time for your morning routine.", tips: ["Same wake time daily", "Phone out of reach", "Light right after waking"] } };
   if (action === "business" && p.mode === "ideas") return { ideas: [{ name: "Mobile car detailing", pitch: "Clean cars at people's homes on weekends.", cost: "$80", time: "8 h/week", earn: "$200–600", why: "Low cost, you can start this Saturday." }, { name: "Short-form video editing", pitch: "Edit reels for local businesses.", cost: "$0", time: "6 h/week", earn: "$150–500", why: "Uses a free app and your phone." }] };
   if (action === "business") { const v = { id: "v" + Date.now(), done: [], data: { name: "Demo Detailing Co.", pitch: "Weekend car detailing at customers' homes.", customer: "Busy car owners nearby", offer: "Interior + exterior detail, $60", startup_cost: "$80", time_per_week: "8 hours", first_money: "Detail 2 neighbors' cars this weekend at a launch price.", steps: [{ title: "Buy basic supplies", detail: "Soap, microfiber, vacuum." }, { title: "Post before/after", detail: "On IG and Nextdoor." }], week1: ["Buy supplies", "Do a free detail on a friend's car", "Post photos"], tools: ["Canva", "Google Forms"], risks: ["Weather"], metrics: ["Cars per week"] } }; db.ventures.unshift(v); save(); return { venture: v }; }
+  if (action === "meals") return { meals: [{ name: "Demo " + p.slot + " idea " + Date.now() % 100, desc: "Quick and high protein", protein: 30, cal: 450, prep_min: 5, how: ["Step one", "Step two"], buy: "Any grocery store" }, { name: "Another " + p.slot.toLowerCase() + " idea", desc: "Grab and go", protein: 20, cal: 300, prep_min: 0, how: ["Open and eat"], buy: "Gas station" }] };
+  if (action === "skin") return { skin: { skin_type: "Combination", summary: "Demo read: mostly clear skin with some oil on the T-zone and a few dark marks on the cheeks. Under-eyes look a little tired.", photo_quality: "good", strengths: ["Even tone on the forehead", "No active redness", "Healthy barrier"], concerns: [{ area: "Cheeks", issue: "Dark marks", level: "Moderate", note: "A few flat brown spots from old breakouts.", fix: "Daily SPF plus azelaic acid or niacinamide fades them over 8 to 12 weeks." }, { area: "Nose and forehead", issue: "Shine and pores", level: "Mild", note: "Oil shows on the T-zone.", fix: "Gentle cleanser twice a day and a light gel moisturizer." }, { area: "Under-eyes", issue: "Dark circles", level: "Mild", note: "Some shadowing under both eyes.", fix: "Sleep 7.5+ hours and a caffeine eye cream in the morning." }], am: ["Gentle cleanser", "Niacinamide serum", "Light moisturizer", "SPF 50"], pm: ["Gentle cleanser", "Azelaic acid 10%", "Moisturizer"], weekly: ["BHA exfoliant once a week"], look_for: [{ type: "Sunscreen", ingredient: "SPF 50", why: "Stops dark marks from getting darker" }, { type: "Serum", ingredient: "Azelaic acid", why: "Fades marks and calms breakouts" }], habits: ["Clean pillowcase twice a week"], see_derm: "", notes: "Give it 8 weeks before judging results." } };
   if (action === "coach") return { reply: "Demo reply: keep your wake time fixed, even on weekends. That one change fixes most sleep problems." };
   if (action === "checkin") return { checkin: { id: "c" + Date.now(), day: today, lb: p.lb, feedback: "Demo feedback: weight is moving the right way. This week: hit protein 6 of 7 days, lights out by 10, and keep SPF daily." } };
 }

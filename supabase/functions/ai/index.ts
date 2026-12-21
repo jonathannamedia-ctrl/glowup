@@ -7,7 +7,7 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const LIMITS: Record<string, number> = { plan: 3, scan: 10, coach: 40, checkin: 3, sleep: 15, business: 8 }; // per user per day
+const LIMITS: Record<string, number> = { plan: 3, scan: 10, coach: 40, checkin: 3, sleep: 15, business: 8, skin: 6, meals: 15 }; // per user per day
 const SMART = "claude-sonnet-5-5"; // plan, scan, check-in
 const FAST = "claude-haiku-5-5";   // coach chat
 
@@ -107,8 +107,8 @@ Deno.serve(async (req) => {
 
     if (kind === "plan") {
       const answers = body.answers ?? {};
-      const text = await claude(SMART, `${RULES}\nYou write a complete personal glow-up plan as JSON only, no other text. Make every part specific to their answers (schedule around their wake time, job and school; food from their budget and dislikes; skincare for their skin concerns using products they already own when sensible; gym or home training based on their access). 10 to 14 habits. 8 to 14 schedule rows (flex: true for rows that move around work or school). Training must match their preferred training style and their goals (e.g. calisthenics at home, bodybuilding split at a gym, athletic or running focused), and their experience level; give one workout per training day pattern (2 to 4 workouts) and a "how" form cue for every exercise. Food must be EASY: 4 options per meal slot and 6 snacks, each with prep_min, 2 to 4 short "how" steps, and a "buy" line naming a common place or ready-made swap (grocery store, Trader Joe's, Costco, Chipotle, 7-Eleven style) so busy people can just grab it. Respect their food dislikes and budget. Sections: Sleep, Under-eyes or Skin extras if relevant, Hair & grooming, Teeth & scent, Posture, Wardrobe. 6 to 10 shopping items, cheapest first. Timeline from Week 1 to Month 12. Shape:\n${PLAN_SHAPE}`,
-        [{ role: "user", content: `My answers: ${JSON.stringify(answers)}` }], 12000, true);
+      const text = await claude(SMART, `${RULES}\nYou write a complete personal glow-up plan as JSON only, no other text. Make every part specific to their answers (schedule around their wake time, job and school; food from their budget and dislikes; skincare for their skin concerns using products they already own when sensible; gym or home training based on their access). 10 to 14 daily habits made for THIS person (their goals, problem habits, skin, training days, wake and bed times), short and checkable, grouped Morning, Day or Night with unique short ids. 8 to 14 schedule rows (flex: true for rows that move around work or school). Training must match their preferred training style and their goals (e.g. calisthenics at home, bodybuilding split at a gym, athletic or running focused), and their experience level; give one workout per training day pattern (2 to 4 workouts) and a "how" form cue for every exercise. Food must be EASY: 6 options per meal slot (Breakfast, Lunch, Dinner) and 10 snacks, with variety (cook at home, no-cook, grab-and-go), each with prep_min, 2 to 4 short "how" steps, and a "buy" line naming a common place or ready-made swap (grocery store, Trader Joe's, Costco, Chipotle, 7-Eleven style) so busy people can just grab it. Respect their food dislikes and budget. Sections: Sleep, Under-eyes or Skin extras if relevant, Hair & grooming, Teeth & scent, Posture, Wardrobe. 6 to 10 shopping items, cheapest first. Timeline from Week 1 to Month 12. Shape:\n${PLAN_SHAPE}`,
+        [{ role: "user", content: `My answers: ${JSON.stringify(answers)}` }], 16000, true);
       const plan = parseJSON(text);
       await admin.from("profiles").upsert({ id: user.id, name: answers.name ?? null, answers, plan, updated_at: new Date().toISOString() });
       return json({ plan });
@@ -121,6 +121,24 @@ Deno.serve(async (req) => {
       const data = parseJSON(text);
       const { data: row } = await admin.from("products").insert({ user_id: user.id, data, status: "Want" }).select().single();
       return json({ product: row });
+    }
+
+    if (kind === "skin") {
+      const ims = (Array.isArray(body.images) ? body.images : []).filter((x: unknown) => typeof x === "string" && x).slice(0, 3);
+      if (!ims.length) return json({ error: "No photos" }, 400);
+      const content: any[] = [...ims.map((b: string) => img(b, "image/jpeg")), { type: "text", text: "Photos in order: front, my left side, my right side. Read my skin and build my routine." }];
+      const text = await claude(SMART, `${RULES}\n${about}\nYou review skin from up to 3 photos (front, left side, right side) like a careful esthetician, not a doctor. Describe only what is visible on the skin. If lighting, blur or filters make something unclear, say so in photo_quality. Never rate attractiveness and never comment on facial features, face shape, weight or race. Neutral, kind words. Recommend over-the-counter ingredients only, never prescription drugs. Build on products they already own when it makes sense. If anything looks like it needs a professional (painful deep cysts, a mole that looks unusual, a severe or spreading rash, signs of infection), say so plainly in see_derm, else leave it empty. Reply as JSON only:
+{"skin_type":"Oily|Dry|Combination|Normal","summary":"2 sentences","photo_quality":"good, or what was wrong","strengths":["2 to 4 short"],"concerns":[{"area":"cheeks|forehead|nose|chin|jawline|under-eyes|temples","issue":"short name","level":"Mild|Moderate|Noticeable","note":"what you see, 1 sentence","fix":"what helps, 1 sentence"}],"am":["3 to 5 ordered steps"],"pm":["3 to 5 ordered steps"],"weekly":["0 to 2 items"],"look_for":[{"type":"product type","ingredient":"key ingredient","why":"short"}],"habits":["0 to 2 short daily habits that help their skin"],"see_derm":"","notes":"how long until results, 1 sentence"}`,
+        [{ role: "user", content }], 2000, true);
+      return json({ skin: parseJSON(text) });
+    }
+
+    if (kind === "meals") {
+      const slot = String(body.slot ?? "Snacks").slice(0, 30);
+      const have = (Array.isArray(body.have) ? body.have : []).slice(0, 60).map(String).join(", ");
+      const text = await claude(SMART, `${RULES}\n${about}\nSuggest 4 NEW, easy ${slot.toLowerCase()} options for this person that fit their goals, appetite, budget and the foods they avoid. Do not repeat any of these: ${have || "none"}. Mix home-made and grab-and-go. Each needs prep_min, 2 to 4 short "how" steps, and a "buy" line naming a common place or ready-made swap. Reply as JSON only: {"meals":[{"name":"","desc":"","protein":30,"cal":500,"prep_min":10,"how":["step"],"buy":""}]}`,
+        [{ role: "user", content: `More ${slot} ideas please.` }], 1500, true);
+      return json(parseJSON(text));
     }
 
     if (kind === "coach") {
