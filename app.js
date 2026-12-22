@@ -164,9 +164,11 @@ async function boot() {
   next();
   document.body.classList.remove("booting");
 }
-function enter(how) { if (!P || !P.plan) { startOnboarding(P && P.answers, how || 1); return; }
+function enter(how) { if (!P || !P.plan) { if (P && P.answers && P.answers.age && P.answers.name) P.plan = BLANK(); else { startOnboarding(P && P.answers, how || 1); return; } }
   if (P.answers && /^A starter plan built on the basics/.test(P.plan.summary || "")) { const hs = P.plan.habits; P.plan = starterPlan(P.answers, P.plan); if (Array.isArray(hs) && hs.length) P.plan.habits = hs; saveProfile(); }
-  show("appScreen", how); drawAll(); setTimeout(() => { loadCircles(); pendingCircle(); if (!MEM) loadMembership(); pushBoot(); loadPlaces().then(() => geoWatch()); }, 900); }
+  show("appScreen", how); drawAll(); settle(); }
+let settled = null;
+function settle() { if (settled === U.id) return; settled = U.id; setTimeout(() => { loadCircles(); pendingCircle(); if (!MEM) loadMembership(); pushBoot(); loadPlaces().then(() => geoWatch()); }, 900); }
 
 /* ---------- welcome ---------- */
 let carT = null, carI = 0, carHeld = false;
@@ -358,39 +360,42 @@ const ICONS = {
 };
 const GOALS = ["Build muscle", "Lose fat", "Clear skin", "Fade dark marks", "Fix my sleep", "Fix under-eyes", "Better hair", "Better style", "Whiter teeth", "Better posture", "More confidence"];
 const STEPS = [
-  { ic: "user", sec: "About you", t: "First, what should we call you?", s: "Your plan is built only for you.", f: [{ k: "name", type: "text", ph: "First name", req: 1, big: 1 }] },
-  { ic: "user", sec: "About you", t: "How old are you?", s: "Wakora is for ages 16 and up.", f: [{ k: "age", type: "number", ph: "Age", req: 1, big: 1 }] },
-  { ic: "body", sec: "About you", t: "Tell us about your body.", s: "Optional, but it makes your food targets accurate.", f: [{ k: "sex", type: "choice", label: "Sex", o: ["Male", "Female", "Prefer not to say"], wide: 1 }, { k: "height", type: "text", label: "Height", ph: "5'10\"", half: 1 }, { k: "weight", type: "number", label: "Weight (lb)", half: 1 }] },
-  { ic: "target", sec: "Your goals", t: "What do you want to change?", s: "Pick everything that matters to you.", f: [{ k: "goals", type: "multi", o: GOALS, req: 1 }] },
-  { ic: "cal", sec: "Your day", t: "Anything fixed in your week?", s: "Work, school, shifts. The AI plans your sleep around this.", f: [{ k: "schedule", type: "textarea", ph: "e.g. work 9 to 5, classes Mon/Wed 8am, shifts change weekly" }] },
-  { ic: "clock", sec: "Your day", t: "Your sleep window.", s: "Let the AI pick times that fit your week, or set your own.", sleepAI: 1, f: [{ k: "wake", type: "time", label: "Wake up", half: 1 }, { k: "bed", type: "time", label: "Lights out", half: 1 }] },
-  { ic: "gym", sec: "Training", t: "Where can you train?", f: [{ k: "train_where", type: "choice", o: ["Gym", "Home only", "Not training yet"] }] },
-  { ic: "gym", sec: "Training", t: "How many days a week?", s: "Be realistic. Consistency beats volume.", f: [{ k: "train_days", type: "choice", o: ["2", "3", "4", "5"] }], when: a => a.train_where !== "Not training yet" },
-  { ic: "gym", sec: "Training", t: "What kind of training do you like?", s: "Your workouts get built around this and your goal.", f: [{ k: "train_style", type: "multi", o: ["Lifting / bodybuilding", "Calisthenics / bodyweight", "Athletic / sports", "Running / cardio", "Yoga / mobility", "Not sure, pick for me"] }], when: a => a.train_where !== "Not training yet" },
-  { ic: "gym", sec: "Training", t: "Your training experience?", f: [{ k: "train_level", type: "choice", o: ["New", "Some", "Experienced"] }], when: a => a.train_where !== "Not training yet" },
-  { ic: "gym", sec: "Training", t: "How much cardio do you do?", s: "Runs, bike, long walks, sports. It changes how much you need to eat.", f: [{ k: "cardio", type: "choice", o: ["None", "1 to 2 days", "3 to 4 days", "5+ days"] }] },
-  { ic: "user", sec: "Your day", t: "What's the rest of your day like?", f: [{ k: "activity", type: "choice", o: ["Mostly sitting", "On my feet some", "On my feet all day"] }] },
-  { ic: "food", sec: "Food", t: "What do you want from your food?", s: "Your meals and portions get built around this.", f: [{ k: "diet_goal", type: "choice", o: a => isMinor(a) ? ["Build muscle", "Eat better"] : ["Bulk", "Lose fat", "Maintain", "Recomp"] }] },
-  { ic: "food", sec: "Food", t: "How do you usually eat?", f: [{ k: "cooking", type: "multi", o: ["I cook", "Family cooks", "Eat out a lot"] }, { k: "appetite", type: "choice", label: "Appetite", o: ["Small", "Normal", "Big"], wide: 1 }] },
-  { ic: "food", sec: "Food", t: "Any foods to avoid?", s: "Optional. Allergies, dislikes, budget.", f: [{ k: "avoid", type: "text", label: "Won't eat", ph: "e.g. seafood, pork, none" }, { k: "budget", type: "number", label: "Food budget per week ($)" }] },
-  { ic: "drop", sec: "Skin", t: "What's your skin type?", f: [{ k: "skin_type", type: "choice", o: ["Oily", "Dry", "Combination", "Normal", "Not sure"] }] },
-  { ic: "drop", sec: "Skin", t: "Any skin concerns?", f: [{ k: "skin", type: "multi", o: ["Acne", "Dark marks", "Scars / texture", "Redness", "Under-eye circles", "Puffy eyes", "Dryness", "None"] }, { k: "products", type: "textarea", label: "Products you already use (optional)", ph: "e.g. a cleanser, moisturizer, sunscreen" }] },
-  { ic: "moon", sec: "Habits", t: "Any habits holding you back?", s: "Be honest. Nobody else sees this.", f: [{ k: "habits", type: "multi", o: ["Caffeine after noon", "Phone in bed", "Soda / sweets", "Late-night snacks", "Vape / nicotine", "Staying up late", "None of these"] }] },
-  { ic: "hair", sec: "Style", t: "Your hair type?", f: [{ k: "hair", type: "choice", o: ["Straight", "Wavy", "Curly", "Coily", "Short / buzzed"] }] },
-  { ic: "spark", sec: "Style", t: "Want help with anything else?", s: "Optional extras for your plan.", f: [{ k: "extras", type: "multi", o: ["Teeth", "Scent", "Posture", "Wardrobe", "Looking good on camera"] }, { k: "notes", type: "textarea", label: "Anything else we should know?", ph: "Optional" }] },
+  { ic: "user", sec: "About you", g: "start", t: "First, what should we call you?", s: "Your plan is built only for you.", f: [{ k: "name", type: "text", ph: "First name", req: 1, big: 1 }] },
+  { ic: "user", sec: "About you", g: "start", t: "How old are you?", s: "Wakora is for ages 16 and up.", f: [{ k: "age", type: "number", ph: "Age", req: 1, big: 1 }] },
+  { ic: "body", sec: "About you", g: "body", t: "Tell us about your body.", s: "This is how we work out your food.", f: [{ k: "sex", type: "choice", label: "Sex", o: ["Male", "Female", "Prefer not to say"], wide: 1 }, { k: "height", type: "text", label: "Height", ph: "5'10\"", half: 1, req: 1 }, { k: "weight", type: "number", label: "Weight (lb)", half: 1, req: 1 }] },
+  { ic: "target", sec: "Your goals", g: "goals", t: "What do you want to change?", s: "Pick everything that matters to you.", f: [{ k: "goals", type: "multi", o: GOALS, req: 1 }] },
+  { ic: "spark", sec: "Your goals", g: "goals", t: "What are you building in your life right now?", s: "School, a business, a skill, getting healthy. One or two lines is enough.", f: [{ k: "life", type: "textarea", ph: "e.g. pass calc and get my first 10 clients" }, { k: "health", type: "multi", label: "Anything health-wise?", o: ["More energy", "Less stress", "Eat cleaner", "Walk more", "Drink less", "Better focus"] }] },
+  { ic: "spark", sec: "Money", g: "money", t: "What do you want with money?", s: "Only you see this.", f: [{ k: "money", type: "multi", o: ["Save more", "Pay off debt", "Stop impulse buying", "Start a side hustle", "Grow my income", "Learn how money works"], req: 1 }] },
+  { ic: "target", sec: "Money", g: "money", t: "Any number you're chasing?", s: "Optional. It keeps your routine pointed at something.", f: [{ k: "money_goal", type: "textarea", ph: "e.g. save $1,000 by March" }] },
+  { ic: "cal", sec: "Your day", g: "sleep", t: "Anything fixed in your week?", s: "Work, school, shifts. The AI plans your sleep around this.", f: [{ k: "schedule", type: "textarea", ph: "e.g. work 9 to 5, classes Mon/Wed 8am, shifts change weekly" }] },
+  { ic: "clock", sec: "Your day", g: "sleep", t: "Your sleep window.", s: "Let the AI pick times that fit your week, or set your own.", sleepAI: 1, f: [{ k: "wake", type: "time", label: "Wake up", half: 1 }, { k: "bed", type: "time", label: "Lights out", half: 1 }] },
+  { ic: "gym", sec: "Training", g: "training", t: "Where can you train?", f: [{ k: "train_where", type: "choice", o: ["Gym", "Home only", "Not training yet"] }] },
+  { ic: "gym", sec: "Training", g: "training", t: "How many days a week?", s: "Be realistic. Consistency beats volume.", f: [{ k: "train_days", type: "choice", o: ["2", "3", "4", "5"] }], when: a => a.train_where !== "Not training yet" },
+  { ic: "gym", sec: "Training", g: "training", t: "What kind of training do you like?", s: "Your workouts get built around this and your goal.", f: [{ k: "train_style", type: "multi", o: ["Lifting / bodybuilding", "Calisthenics / bodyweight", "Athletic / sports", "Running / cardio", "Yoga / mobility", "Not sure, pick for me"] }], when: a => a.train_where !== "Not training yet" },
+  { ic: "gym", sec: "Training", g: "training", t: "Your training experience?", f: [{ k: "train_level", type: "choice", o: ["New", "Some", "Experienced"] }], when: a => a.train_where !== "Not training yet" },
+  { ic: "gym", sec: "Training", g: "training", t: "How much cardio do you do?", s: "Runs, bike, long walks, sports. It changes how much you need to eat.", f: [{ k: "cardio", type: "choice", o: ["None", "1 to 2 days", "3 to 4 days", "5+ days"] }] },
+  { ic: "user", sec: "Your day", g: "training", t: "What's the rest of your day like?", f: [{ k: "activity", type: "choice", o: ["Mostly sitting", "On my feet some", "On my feet all day"] }] },
+  { ic: "food", sec: "Food", g: "food", t: "What do you want from your food?", s: "Your meals and portions get built around this.", f: [{ k: "diet_goal", type: "choice", o: a => isMinor(a) ? ["Build muscle", "Eat better"] : ["Bulk", "Lose fat", "Maintain", "Recomp"] }] },
+  { ic: "food", sec: "Food", g: "food", t: "How do you usually eat?", f: [{ k: "cooking", type: "multi", o: ["I cook", "Family cooks", "Eat out a lot"] }, { k: "appetite", type: "choice", label: "Appetite", o: ["Small", "Normal", "Big"], wide: 1 }] },
+  { ic: "food", sec: "Food", g: "food", t: "Any foods to avoid?", s: "Optional. Allergies, dislikes, budget.", f: [{ k: "avoid", type: "text", label: "Won't eat", ph: "e.g. seafood, pork, none" }, { k: "budget", type: "number", label: "Food budget per week ($)" }] },
+  { ic: "drop", sec: "Skin", g: "skin", t: "What's your skin type?", f: [{ k: "skin_type", type: "choice", o: ["Oily", "Dry", "Combination", "Normal", "Not sure"] }] },
+  { ic: "drop", sec: "Skin", g: "skin", t: "Any skin concerns?", f: [{ k: "skin", type: "multi", o: ["Acne", "Dark marks", "Scars / texture", "Redness", "Under-eye circles", "Puffy eyes", "Dryness", "None"] }, { k: "products", type: "textarea", label: "Products you already use (optional)", ph: "e.g. a cleanser, moisturizer, sunscreen" }] },
+  { ic: "moon", sec: "Habits", g: "habits", t: "Any habits holding you back?", s: "Be honest. Nobody else sees this.", f: [{ k: "habits", type: "multi", o: ["Caffeine after noon", "Phone in bed", "Soda / sweets", "Late-night snacks", "Vape / nicotine", "Staying up late", "None of these"] }] },
+  { ic: "hair", sec: "Style", g: "skin", t: "Your hair type?", f: [{ k: "hair", type: "choice", o: ["Straight", "Wavy", "Curly", "Coily", "Short / buzzed"] }] },
+  { ic: "spark", sec: "Style", g: "skin", t: "Want help with anything else?", s: "Optional extras for your plan.", f: [{ k: "extras", type: "multi", o: ["Teeth", "Scent", "Posture", "Wardrobe", "Looking good on camera"] }, { k: "notes", type: "textarea", label: "Anything else we should know?", ph: "Optional" }] },
 ];
 let ob = { i: 0, a: {} };
-const live = () => STEPS.filter(st => !st.when || st.when(ob.a)).map(st => st.f.some(f => typeof f.o === "function") ? Object.assign({}, st, { f: st.f.map(f => typeof f.o === "function" ? Object.assign({}, f, { o: f.o(ob.a) }) : f) }) : st);
+const live = () => STEPS.filter(st => !st.when || st.when(ob.a)).filter(st => st.g === (ob.sec || "start")).map(st => st.f.some(f => typeof f.o === "function") ? Object.assign({}, st, { f: st.f.map(f => typeof f.o === "function" ? Object.assign({}, f, { o: f.o(ob.a) }) : f) }) : st);
 const isAuto = st => st.f.length === 1 && st.f[0].type === "choice";
 const isOpt = st => !st.f.some(f => f.req) && !isAuto(st);
-function startOnboarding(prev, how) { ob = { i: 0, a: Object.assign({}, prev || {}) }; show("obScreen", how); drawStep(0); }
+function startOnboarding(prev, how, sec) { ob = { i: 0, a: Object.assign({}, prev || {}), sec: sec || "start" }; show("obScreen", how); drawStep(0); }
 function drawStep(dir) {
   const L = live(), st = L[ob.i], a = ob.a, n = L.length;
   $("obBar").style.width = ((ob.i + 1) / n * 100) + "%";
   $("obBack").style.visibility = ob.i || (P && P.plan) ? "visible" : "hidden";
   $("obSkip").style.visibility = isOpt(st) && ob.i < n - 1 ? "visible" : "hidden";
   $("obFoot").classList.toggle("gone", isAuto(st));
-  $("obNext").querySelector(".bl").textContent = ob.i === n - 1 ? "Build my plan" : "Continue";
+  $("obNext").querySelector(".bl").textContent = ob.i === n - 1 && ob.sec !== "start" ? "Save" : "Continue";
   let d = 0.5; const nd = () => (d += 0.06).toFixed(2) + "s";
   const fld = f => {
     const lab = f.label ? `<span>${esc(f.label)}</span>` : "";
@@ -430,7 +435,7 @@ $("obStep").addEventListener("click", e => { const b = e.target.closest(".opt");
 function advance() { readStep(); const L = live();
   if (missing()) { haptic("err"); toast("Fill this in to continue."); return; }
   if (live()[ob.i].f.some(f => f.k === "age") && !(+ob.a.age >= 16 && +ob.a.age <= 100)) { haptic("err"); toast(+ob.a.age > 0 && +ob.a.age < 16 ? "Wakora is for ages 16 and up." : "Enter your real age.", 1); return; }
-  if (ob.i < L.length - 1) { ob.i++; drawStep(1); } else buildPlan(); }
+  if (ob.i < L.length - 1) { ob.i++; drawStep(1); } else finishSec(); }
 $("obNext").addEventListener("click", () => { haptic(); advance(); });
 $("obStep").addEventListener("click", async e => { const b = e.target.closest("#obSleepAI"); if (!b || b.disabled) return; haptic(); readStep(); busy(b, true);
   try { const r = await ai("sleep", { answers: ob.a }); const sg = r.sleep; haptic("ok");
@@ -454,9 +459,9 @@ async function buildPlan() {
   const t0 = Date.now(); const si = setInterval(() => { if (k < lis.length - 2) { lis[k].className = "ok"; haptic(); k++; lis[k].className = "act"; } }, 1600);
   let failed = null;
   try { const keep = keepOnRebuild(P && P.plan), base = starterPlan(ob.a), r = await ai("plan", { answers: ob.a, targets: base.targets.calories ? { calories: base.targets.calories, protein_g: base.targets.protein_g } : null }), np = Object.assign({}, base, r.plan, keep); np.targets = Object.assign({}, base.targets, r.plan.targets || {}); ["calories", "protein_g", "fat_g", "carbs_g"].forEach(k => { if (base.targets[k]) np.targets[k] = base.targets[k]; }); np.meals = safeMeals(r.plan.meals, base.meals, ob.a); if (isMinor(ob.a)) { delete np.targets.calories; delete np.targets.protein_g; } if (!Array.isArray(np.habits) || !np.habits.length) np.habits = starterHabits(ob.a);
-    P = Object.assign({}, P, { id: U.id, name: ob.a.name, answers: ob.a, plan: np }); if (Object.keys(keep).length) saveProfile(); }
+    P = Object.assign({}, P, { id: U.id, name: ob.a.name, answers: ob.a, plan: np }); limitPlan(np, ob.a); saveProfile(); }
   catch (e) { failed = e;
-    const fb = starterPlan(ob.a, P && P.plan);
+    const fb = limitPlan(starterPlan(ob.a, P && P.plan), ob.a);
     P = Object.assign({}, P, { id: U.id, name: ob.a.name, answers: ob.a, plan: fb });
     await sb.from("profiles").upsert({ id: U.id, name: ob.a.name, answers: ob.a, plan: fb, updated_at: new Date().toISOString() }); }
   const left = 7000 - (Date.now() - t0); if (left > 0) await wait(left);
@@ -468,7 +473,7 @@ async function buildPlan() {
   $("bSub").textContent = failed ? "Built from your answers. The AI couldn't be reached (" + String(failed.message || failed).slice(0, 80) + "), so you can rebuild it with AI later in Settings." : "Built around your goals, your schedule and your body.";
   await wait(900); $("bSteps").hidden = true; $("bGo").hidden = false;
 }
-$("bGo").addEventListener("click", () => { haptic("ok"); show("appScreen", "up"); drawAll(); setTimeout(confetti, 250); });
+$("bGo").addEventListener("click", () => { haptic("ok"); show("appScreen", "up"); drawAll(); settle(); setTimeout(confetti, 250); });
 
 /* ---------- routing ---------- */
 const VIEWS = ["today", "plan", "journal", "social", "coach", "progress"];
@@ -477,19 +482,11 @@ function route() {
   if ($("appScreen").hidden) return;
   let h = location.hash.slice(1); if (h === "products" || h === "hustle") { const seg = h; history.replaceState(null, "", "#plan"); h = "plan"; setTimeout(() => planSeg(seg), 0); }
   const v = VIEWS.includes(h) ? h : "today", i = VIEWS.indexOf(v);
-  VIEWS.forEach(n => { const el = $("v-" + n); el.classList.remove("fromL", "fromR"); el.classList.toggle("on", n === v); });
-  if (cur >= 0 && cur !== i && !RM) { const el = $("v-" + v); void el.offsetWidth; el.classList.add(i > cur ? "fromR" : "fromL"); }
-  const tabs = document.querySelectorAll(".tabbar a"); tabs.forEach(a => a.classList.toggle("on", a.dataset.v === v));
-  const a = tabs[i], p = $("pill"); if (a && a.offsetWidth) { p.style.width = a.offsetWidth + "px"; p.style.transform = "translateX(" + (a.offsetLeft - 6) + "px)"; }
-  $("composer").hidden = v !== "coach";
-  if (v === "today") drawRing(true);
-  if (v === "progress") { drawStats(); drawCal("calInline"); drawW(); }
-  if (v === "social") { drawSocial(); modMe(); }
-  if (v === "journal") drawJournal();
-  if (v === "coach") setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50);
-  else if (cur !== i) window.scrollTo(0, 0);
-  cur = i;
+  if (cur !== i) paint(v); setTab(v); if (v === "coach") setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50); else window.scrollTo(0, 0);
 }
+function paint(v) { if (v === "today") drawRing(true); if (v === "progress") { drawStats(); drawCal("calInline"); drawW(); } if (v === "social") { drawSocial(); modMe(); } if (v === "journal") drawJournal(); }
+/* the address is replaced, never stacked, so a swipe back can't fall through old pages */
+function setTab(v, slid) { cur = VIEWS.indexOf(v); if (!slid) VIEWS.forEach(n => $("v-" + n).classList.remove("noan")); VIEWS.forEach(n => $("v-" + n).classList.toggle("on", n === v)); tabEls().forEach(a => a.classList.toggle("on", a.dataset.v === v)); pillAt(cur); $("composer").hidden = v !== "coach"; if (location.hash !== "#" + v) history.replaceState(null, "", location.pathname + location.search + "#" + v); }
 addEventListener("hashchange", route);
 addEventListener("resize", () => { const a = document.querySelectorAll(".tabbar a")[cur]; if (a) { $("pill").style.width = a.offsetWidth + "px"; $("pill").style.transform = "translateX(" + (a.offsetLeft - 6) + "px)"; } });
 
@@ -514,7 +511,7 @@ function drawList() {
   let h = "", g = "";
   const hs = habits();
   hs.forEach(x => { const grp = x.group || "Today"; if (grp !== g) { const n = hs.filter(y => (y.group || "Today") === grp), d = n.filter(y => day()[y.id]).length; h += `<div class="grp"><span>${esc(grp)}</span><span>${d}/${n.length}</span></div>`; g = grp; }
-    const on = !!day()[x.id]; h += `<button type="button" class="task${on ? " done" : ""}" data-id="${esc(x.id)}" aria-pressed="${on}"><span class="box">${check}</span><span class="tt">${esc(x.text)}</span></button>`; });
+    const on = !!day()[x.id]; h += `<button type="button" class="task${on ? " done" : ""}" data-id="${esc(x.id)}" aria-pressed="${on}"><span class="box">${check}</span><span class="tt">${esc(x.text)}${x.note ? `<small>${esc(x.note)}</small>` : ""}</span></button>`; });
   if (!hs.length) h = `<div class="card empty-list"><div class="el-ic"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg></div><b>Your checklist is empty</b><p class="mute small">Answer a few questions and the AI builds a checklist made for your goals, schedule and skin. Or add your own.</p><button class="btn acc" type="button" id="elBuild">Build my checklist</button><button class="btn text" type="button" id="elOwn">Add my own</button></div>`;
   $("list").innerHTML = h;
 }
@@ -529,7 +526,7 @@ function drawRing(anim) {
   $("v-today").classList.toggle("locked", n > 0 && done === n);
   if (sel === today && n) { if (lastDone !== null && lastDone < LOCK() && done >= LOCK()) { clearTimeout(lockT); lockT = setTimeout(() => pushNote({ type: "locked", d: today }), 4000); } lastDone = done; }
   $("streak").textContent = streak(); if (sel === today) syncStreak();
-  $("gymWeek").textContent = weekGym() + "/" + ((plan().targets || {}).gym_days || 3);
+  $("gymWeek").textContent = weekGym() + "/" + ((plan().targets || {}).gym_days || 0);
   const gb = $("gymBtn"); gb.classList.toggle("on", !!day().gym); gb.textContent = day().gym ? "✓ Gym done" : sel === today ? "Gym today" : "Gym that day";
   const ws = (plan().workouts || []).map(w => w.name).filter(Boolean); const before = Object.keys(D).filter(k => k < sel && D[k] && D[k].gym).length + (day().gym ? 1 : 0);
   $("nextW").textContent = ws.length ? ws[before % ws.length] : "Training";
@@ -572,14 +569,14 @@ setInterval(() => { if (!$("appScreen").hidden) drawNow(); }, 60000);
 const S = (t, b) => `<div class="sub"><h3>${esc(t)}</h3>${b}</div>`;
 const L = a => "<ul>" + (a || []).map(x => `<li>${esc(x)}</li>`).join("") + "</ul>";
 const O = a => "<ol>" + (a || []).map(x => `<li>${esc(x)}</li>`).join("") + "</ol>";
-const ACC = (t, s, b) => `<details class="accd"><summary><span><b>${esc(t)}</b><small>${esc(s || "")}</small></span><span class="plus">+</span></summary><div class="body">${b}</div></details>`;
+const ACC = (t, s, b, k) => `<details class="accd"><summary><span><b>${esc(t)}</b><small>${esc(s || "")}</small></span><span class="plus">+</span></summary><div class="body">${k ? edB(k) : ""}${b}</div></details>`;
 function drawPlan() {
   const p = plan(); $("planSum").textContent = p.summary || "";
-  let h = "";
-  if (p.schedule && p.schedule.length) h += ACC("Daily schedule", "Fixed mornings and nights, flexible middle", `<div class="tl">${p.schedule.map(r => `<div class="row${r.flex ? " flex" : ""}"><b>${esc(r.time)}</b><span>${esc(r.text)}</span></div>`).join("")}</div><p class="mute small">Dashed rows move around work and school.</p>`);
-  if (p.skincare) h += ACC("Skincare", "Morning and night", S("AM", O(p.skincare.am)) + S("PM", O(p.skincare.pm)) + (p.skincare.notes ? `<p class="mute small">${esc(p.skincare.notes)}</p>` : ""));
-  if (p.workouts && p.workouts.length) h += ACC("Training", ((p.targets || {}).gym_days || 3) + " days a week" + (p.training_style ? " · matched to you" : ""), (p.training_style ? `<p class="small" style="color:var(--acc2)">${esc(p.training_style)}</p>` : "") + p.workouts.map(w => S(w.name + (w.focus ? " · " + w.focus : ""), (w.exercises || []).map(x => `<div class="ex"><b>${esc(x.name)}</b><span>${esc(x.sets)}</span><small>${esc(x.why)}</small>${x.how ? `<span class="how">Form: ${esc(x.how)}</span>` : ""}</div>`).join(""))).join("") + (p.workout_notes ? `<p class="mute small">${esc(p.workout_notes)}</p>` : ""));
-  (p.sections || []).forEach(s => { h += ACC(s.title, s.subtitle, L(s.bullets)); });
+  let h = routineHtml(); $("skinCard").hidden = isBlank();
+  if (p.schedule && p.schedule.length) h += ACC("Daily schedule", "Fixed mornings and nights, flexible middle", `<div class="tl">${p.schedule.map(r => `<div class="row${r.flex ? " flex" : ""}"><b>${esc(r.time)}</b><span>${esc(r.text)}</span></div>`).join("")}</div><p class="mute small">Dashed rows move around work and school.</p>`, "schedule");
+  if (p.skincare) h += ACC("Skincare", "Morning and night", S("AM", O(p.skincare.am)) + S("PM", O(p.skincare.pm)) + (p.skincare.notes ? `<p class="mute small">${esc(p.skincare.notes)}</p>` : ""), "skincare");
+  if (p.workouts && p.workouts.length) h += ACC("Training", ((p.targets || {}).gym_days || 3) + " days a week" + (p.training_style ? " · matched to you" : ""), (p.training_style ? `<p class="small" style="color:var(--acc2)">${esc(p.training_style)}</p>` : "") + p.workouts.map(w => S(w.name + (w.focus ? " · " + w.focus : ""), (w.exercises || []).map(x => `<div class="ex"><b>${esc(x.name)}</b><span>${esc(x.sets)}</span><small>${esc(x.why)}</small>${x.how ? `<span class="how">Form: ${esc(x.how)}</span>` : ""}</div>`).join(""))).join("") + (p.workout_notes ? `<p class="mute small">${esc(p.workout_notes)}</p>` : ""), "workouts");
+  (p.sections || []).forEach((s, i) => { h += ACC(s.title, s.subtitle, L(s.bullets), "s" + i); });
   if (p.shopping && p.shopping.length) h += ACC("Shopping list", "Cheapest first", p.shopping.map(i => `<div class="item"><span><b style="font-family:Inter;font-weight:600">${esc(i.item)}</b><small>${esc(i.why)}</small></span><b>${esc(i.price)}</b></div>`).join(""));
   $("routine").innerHTML = h;
   drawSkinCard(); drawMenu();
@@ -636,7 +633,7 @@ $("plist").addEventListener("click", async e => { const b = e.target.closest("[d
 function scan() { pickPhoto(async f => {
   let img; try { img = await shrink(f); } catch (e) { toast(e.message, 1); return; }
   const ov = document.createElement("div"); ov.className = "scan-ov"; ov.innerHTML = `<div><div class="pic"><img alt="" src="${img.data}"><div class="laser"></div></div><div class="cap">Checking it against your plan…</div></div>`; document.body.appendChild(ov);
-  try { const r = await ai("scan", { image: img.b64, type: "image/jpeg" }); PR.unshift(r.product); cache(); pf = "All"; ov.remove(); location.hash = "#products"; drawProducts(); toast("Verdict: " + ((r.product.data || {}).verdict || "done")); }
+  try { const r = await ai("scan", { image: img.b64, type: "image/jpeg" }); PR.unshift(r.product); cache(); pf = "All"; ov.remove(); planSeg("products"); goTab("plan"); toast("Verdict: " + ((r.product.data || {}).verdict || "done")); }
   catch (e) { ov.remove(); toast(e.message, 1); } }); }
 $("scanBtn").addEventListener("click", scan); $("goScan").addEventListener("click", scan);
 
@@ -685,7 +682,7 @@ function drawCal(id) { const el = $(id); if (!el) return; const base = calM[id] 
     h += `<button type="button" class="cd${fut ? " future" : ""}${k === today ? " today" : ""}${k === sel ? " sel" : ""}${n && n === N() ? " full" : ""}" data-k="${k}" ${fut ? "disabled" : ""} style="${bg};animation-delay:${d * 12}ms" aria-label="${k}, ${n} of ${N()} done">${d}</button>`; }
   el.innerHTML = h + "</div>"; }
 document.addEventListener("click", e => { const cm = e.target.closest("[data-cm]"); if (cm) { const w = cm.dataset.w, b = calM[w] || kd(sel); calM[w] = new Date(b.getFullYear(), b.getMonth() + (+cm.dataset.cm), 1); drawCal(w); return; }
-  const c = e.target.closest(".cd[data-k]"); if (!c || c.disabled) return; const k = c.dataset.k; closeSheet(); if (location.hash !== "#today") location.hash = "#today"; setSel(k, k < sel ? -1 : 1); });
+  const c = e.target.closest(".cd[data-k]"); if (!c || c.disabled) return; const k = c.dataset.k; closeSheet(); if (location.hash !== "#today") goTab("today"); setSel(k, k < sel ? -1 : 1); });
 
 /* ---------- sheet + account ---------- */
 function openSheet(html, after, tall) { $("sheet").classList.toggle("tall", !!tall); $("sheetBody").innerHTML = html; calM.calSheet = null; if (after) after(); document.body.classList.add("sheet-on"); }
@@ -706,10 +703,10 @@ $("sheetBg").addEventListener("click", closeSheet);
   sh.addEventListener("touchend", end); sh.addEventListener("touchcancel", end); })();
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
 $("meBtn").addEventListener("click", () => openSettings());
-document.addEventListener("click", async e => { if (e.target.closest("#rebuild")) { closeSheet(); startOnboarding(P && P.answers); }
+document.addEventListener("click", async e => { if (e.target.closest("#rebuild")) openHub();
   if (e.target.closest("#signout")) { closeSheet(); await sb.auth.signOut(); try { localStorage.removeItem(cacheKey()); } catch (er) {} U = null; P = null; D = {}; W = []; PR = []; CH = []; CI = []; SP = null; FR2 = []; FEED = []; MEM = null; CIRCS = null; CIRC = null; openCid = null; MYPL = null; JR = []; THR = []; curT = null; MOD = null; FS = null; geoStop(); showWelcome("up"); } });
 
-function drawAll() { setTimeout(drawJournal, 0); setTimeout(drawInstallBanner, 1200); document.body.classList.toggle("calm", RM); today = dkey(nowDay()); sel = today; drawHead(); drawList(); drawRing(true); drawNow(); drawAlarm(); drawPlan(); drawThread(); drawProducts(); drawCI(); drawW(); drawHustle(); drawWater(); drawFood(); if (!DEMO || true) loadSocial().then(() => { syncStreak(); modBoot(); if (location.hash === "#social") drawSocial(); }).catch(() => {});
+function drawAll() { drawSetup(); setTimeout(drawJournal, 0); setTimeout(drawInstallBanner, 1200); document.body.classList.toggle("calm", RM); today = dkey(nowDay()); sel = today; drawHead(); drawList(); drawRing(true); drawNow(); drawAlarm(); drawPlan(); drawThread(); drawProducts(); drawCI(); drawW(); drawHustle(); drawWater(); drawFood(); if (!DEMO || true) loadSocial().then(() => { syncStreak(); modBoot(); if (location.hash === "#social") drawSocial(); }).catch(() => {});
   $("timeline").innerHTML = (plan().timeline || []).map(r => `<div class="row"><b>${esc(r.when)}</b><span>${esc(r.what)}</span></div>`).join(""); }
 
 /* ---------- times ---------- */
@@ -795,7 +792,8 @@ function starterHabits(a) { a = a || {}; const g = a.goals || [], sk = a.skin ||
   const w = a.alarm || a.wake, b = a.bedtime || a.bed, train = a.train_where && a.train_where !== "Not training yet";
   add("wake", "Morning", w ? "Up at " + fmtT(w) + ", no snooze" : "Up on time, no snooze");
   add("water", "Morning", "Big glass of water");
-  add("am", "Morning", sk.includes("Dark marks") || g.includes("Fade dark marks") ? "AM skincare + SPF (dark marks need it daily)" : "AM skincare + SPF");
+  const has = k => !Array.isArray(a.done) || a.done.includes(k), mo = a.money || [];
+  if (has("skin")) add("am", "Morning", sk.includes("Dark marks") || g.includes("Fade dark marks") ? "AM skincare + SPF (dark marks need it daily)" : "AM skincare + SPF");
   if (g.includes("Build muscle") || g.includes("Lose fat")) add("protein", "Day", "Hit your protein goal");
   add("meals", "Day", a.appetite === "Big" ? "4 real meals, no skipping" : a.appetite === "Small" ? "3 meals, even when you're not hungry" : "3 real meals");
   add(train ? "train" : "walk", "Day", train ? "Train (" + (a.train_days || 3) + " days this week)" : "Walk 30 min");
@@ -805,16 +803,18 @@ function starterHabits(a) { a = a || {}; const g = a.goals || [], sk = a.skin ||
   if (g.includes("Better posture") || ex.includes("Posture")) add("posture", "Day", "5 min posture work");
   if (hb.includes("Late-night snacks")) add("snack", "Night", "Kitchen closed after dinner");
   add("phone", "Night", hb.includes("Phone in bed") ? "Phone charges outside the bedroom" : "Phone away 1 hour before bed");
-  add("pm", "Night", sk.includes("Acne") || g.includes("Clear skin") ? "PM skincare, clean pillowcase every few days" : "PM skincare");
+  if (a.life) add("life", "Day", "30 min on: " + String(a.life).split(/[.\n]/)[0].slice(0, 48));
+  if (mo.length) add("spend", "Night", "Write down what you spent today"); if (mo.includes("Start a side hustle") || mo.includes("Grow my income")) add("hustle", "Day", "45 min on making money"); if (mo.includes("Save more") || mo.includes("Pay off debt")) add("save", "Day", mo.includes("Pay off debt") ? "No new debt today" : "One thing you didn't buy"); if (mo.includes("Learn how money works")) add("learn", "Day", "10 min learning about money");
+  if (has("skin")) add("pm", "Night", sk.includes("Acne") || g.includes("Clear skin") ? "PM skincare, clean pillowcase every few days" : "PM skincare");
   if (g.includes("Fix under-eyes") || sk.includes("Puffy eyes") || sk.includes("Under-eye circles")) add("eyes", "Night", "Eye cream, sleep a bit elevated");
-  add("teeth", "Night", g.includes("Whiter teeth") || ex.includes("Teeth") ? "Brush + floss, whitening strip if it's your day" : "Brush + floss");
+  if (has("skin")) add("teeth", "Night", g.includes("Whiter teeth") || ex.includes("Teeth") ? "Brush + floss, whitening strip if it's your day" : "Brush + floss");
   add("bed", "Night", b ? "Lights out by " + fmtT(b, 1) : "Lights out on time");
-  return H; }
-function keepOnRebuild(old) { const k = {}; if (old && Array.isArray(old.skin_scans) && old.skin_scans.length) k.skin_scans = old.skin_scans; return k; }
+  return byGroup(H); }
+function keepOnRebuild(old) { const k = {}; if (old && Array.isArray(old.skin_scans) && old.skin_scans.length) k.skin_scans = old.skin_scans; if (old && old.name) k.name = old.name; return k; }
 function saveProfile() { cache(); return sb.from("profiles").upsert({ id: U.id, name: P.name, answers: P.answers || {}, plan: P.plan, updated_at: new Date().toISOString() }).then(r => { if (r.error) toast("Couldn't sync. Check your connection.", 1); }); }
 document.addEventListener("click", e => {
-  if (e.target.closest("#elBuild")) { haptic(); startOnboarding(P && P.answers); }
-  if (e.target.closest("#elOwn")) { haptic(); openChecklist(); }
+  if (e.target.closest("#elBuild")) { if (isBlank()) goTab("plan"); else openHub(); }
+  if (e.target.closest("#elOwn")) openHabit(null, "Morning");
 });
 
 /* ---------- more meal ideas ---------- */
@@ -906,8 +906,8 @@ function openSettings() { haptic(); if (NPREFS === null) loadPrefs(); const nm =
     <p class="set-lbl">Profile</p><div class="set-g">
       <label class="set-row"><span>Name</span><input id="stName" value="${esc(nm)}" placeholder="First name" autocomplete="given-name"></label>
       <button class="set-row" type="button" id="invOpen"><span>Invite people<small>Your member card, link and QR code</small></span>${chev}</button>
-      <button class="set-row" type="button" id="rebuild"><span>Redo setup questions<small>The AI rebuilds your plan. History stays.</small></span>${chev}</button>
-      <button class="set-row" type="button" id="stList"><span>Edit my checklist<small>${n ? n + " habits" : "Empty"}</small></span>${chev}</button>
+      <button class="set-row" type="button" id="rebuild"><span>About you<small>Stats, goals, sleep, training, food, money</small></span>${chev}</button>
+      <button class="set-row" type="button" id="stList"><span>Edit my routine<small>${n ? n + " habits" : "Empty"}</small></span>${chev}</button>
       <button class="set-row" type="button" id="stScan"><span>Scan my skin<small>Front and side photos, AI routine</small></span>${chev}</button></div>
     <p class="set-lbl">Sleep and alarm</p><div class="set-g">
       <label class="set-row"><span>Wake up</span><input type="time" id="stWake" value="${esc(to24(wakeT()))}"></label>
@@ -935,7 +935,7 @@ document.addEventListener("change", e => { const id = e.target.id;
   if (id === "stHap") { HAP = e.target.checked; try { localStorage.setItem("gu_nohap", HAP ? "0" : "1"); } catch (er) {} haptic("ok"); }
   if (id === "stAnim") { RM = !e.target.checked; try { localStorage.setItem("gu_calm", RM ? "1" : "0"); } catch (er) {} document.body.classList.toggle("calm", RM); haptic(); } });
 document.addEventListener("click", async e => {
-  if (e.target.closest("#stList")) openChecklist();
+  if (e.target.closest("#stList")) { closeSheet(); planSeg("routine"); goTab("plan"); }
   if (e.target.closest("#stScan")) { closeSheet(); startFaceScan(); }
   if (e.target.closest("#stAlarm")) { try { localStorage.removeItem("gu_sc"); } catch (er) {} openSheet(alarmHelp(fmtT(wakeT() || "6:30"))); }
   if (e.target.closest("#stPw")) { $("pwBox").hidden = !$("pwBox").hidden; if (!$("pwBox").hidden) $("stPwIn").focus(); }
@@ -1068,7 +1068,7 @@ document.addEventListener("click", e => {
   const rt = e.target.closest("[data-retake]"); if (rt) { haptic(); fs.i = +rt.dataset.retake; fs.redo = true;
     (fs.cam === false ? Promise.resolve() : navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false }).then(st => { fs.stream = st; fs.cam = true; }).catch(() => { fs.cam = false; })).then(() => { if (fs) fsStepView(); }); }
   if (e.target.closest("#fsAnalyze")) { haptic(); fsAnalyze(); }
-  if (e.target.closest("#fsUse") && fs && fs.view) { useScan(fs.view); haptic("ok"); fsClose(); location.hash = "#plan"; toast("Routine updated. It's in your Plan and checklist."); }
+  if (e.target.closest("#fsUse") && fs && fs.view) { useScan(fs.view); haptic("ok"); fsClose(); goTab("plan"); toast("Routine updated. It's in your Plan and checklist."); }
   if (e.target.closest("#skGo")) startFaceScan();
   const sv = e.target.closest("[data-scan]"); if (sv) { const s = (plan().skin_scans || [])[+sv.dataset.scan]; if (s) { haptic(); fs = { shots: [] }; fsResult(s, null); } }
 });
@@ -1166,7 +1166,7 @@ function flog(k) { const r = D[k] = D[k] || {}; if (!Array.isArray(r.log)) r.log
   return r.log; }
 function entryOf(x, src, ref) { const cal = +x.cal || 0, p = +x.protein || 0, f = x.fat != null ? +x.fat : Math.round(cal * 0.3 / 9), c = x.carbs != null ? +x.carbs : Math.max(0, Math.round((cal - p * 4 - f * 9) / 4));
   return { id: "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: x.name, cal, p, c, f, src, ref: ref || null, t: Date.now() }; }
-function macroT() { const t = plan().targets || {}; if (isMinor(P && P.answers)) return null; const cal = +t.calories || 2400, p = +t.protein_g || 130, f = +t.fat_g || Math.round(cal * 0.28 / 9), c = +t.carbs_g || Math.max(0, Math.round((cal - p * 4 - f * 9) / 4)); return { cal, p, c, f }; }
+function macroT() { const t = plan().targets || {}; if (isMinor(P && P.answers) || (isBlank() && !+t.calories)) return null; const cal = +t.calories || 2400, p = +t.protein_g || 130, f = +t.fat_g || Math.round(cal * 0.28 / 9), c = +t.carbs_g || Math.max(0, Math.round((cal - p * 4 - f * 9) / 4)); return { cal, p, c, f }; }
 const sums = k => flog(k).reduce((a, e) => ({ cal: a.cal + (+e.cal || 0), p: a.p + (+e.p || 0), c: a.c + (+e.c || 0), f: a.f + (+e.f || 0) }), { cal: 0, p: 0, c: 0, f: 0 });
 function logFood(k, e) { flog(k).push(e); saveDay(k); drawFood(); haptic("ok"); }
 function drawFood() { const k = sel, s = sums(k), T = macroT();
@@ -1189,16 +1189,16 @@ function openAddFood() { haptic(); const recent = []; Object.keys(D).sort().reve
   const presets = []; Object.entries(plan().meals || {}).forEach(([k, arr]) => (arr || []).forEach((x, i) => presets.push({ id: k + "|" + i, k, x })));
   openSheet(`<h3>Add food</h3><p class="mute small">Logging to ${sel === today ? "today" : esc(kd(sel).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }))}.</p>
     <button class="btn acc" type="button" id="snapMeal2"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg>Snap a photo, AI counts it</button>
-    <p class="set-lbl">Quick add</p><div class="qa"><input id="qaN" placeholder="What did you eat?" maxlength="60"><div class="qa-r"><label><span>Calories</span><input id="qaC" type="number" inputmode="numeric" placeholder="0"></label><label><span>Protein g</span><input id="qaP" type="number" inputmode="numeric" placeholder="0"></label><label><span>Carbs g</span><input id="qaCb" type="number" inputmode="numeric" placeholder="–"></label><label><span>Fat g</span><input id="qaF" type="number" inputmode="numeric" placeholder="–"></label></div><button class="btn ghost" type="button" id="qaGo">Add it</button></div>
+    <p class="set-lbl">Or just say what you had</p><div class="tellai"><textarea id="qaN" rows="1" maxlength="300" placeholder="2 eggs, toast, a coffee" aria-label="What did you eat"></textarea><button type="button" class="micb" data-mic="qaN" aria-label="Say it instead">${IC.mic}</button><button type="button" class="go" id="qaGo">Count it</button></div><button class="btn text" type="button" id="qaHand">I'll type the numbers myself</button>
     ${recent.length ? `<p class="set-lbl">Recent</p><div class="pick">${recent.map((x, i) => `<button type="button" data-recent="${i}"><b>${esc(x.name)}</b><small>${Math.round(x.cal)} cal · ${Math.round(x.p)} g protein</small><span>+</span></button>`).join("")}</div>` : ""}
     ${presets.length ? `<p class="set-lbl">From your meal ideas</p><div class="pick">${presets.map(p => `<button type="button" data-preset="${esc(p.id)}"><b>${esc(p.x.name)}</b><small>${esc(p.k)} · ${esc(p.x.cal)} cal · ${esc(p.x.protein)} g protein</small><span>+</span></button>`).join("")}</div>` : ""}`, null, 1);
   openAddFood.recent = recent; }
 document.addEventListener("click", e => {
   if (e.target.closest("#addFood,#addFood2")) openAddFood();
   if (e.target.closest("#snapMeal,#snapMeal2,#snapMeal3")) { closeSheet(); snapMeal(); }
-  if (e.target.closest("#fcOpen")) { location.hash = "#plan"; setTimeout(() => planSeg("food"), 60); }
-  if (e.target.closest("#qaGo")) { const n = $("qaN").value.trim(), c = +$("qaC").value || 0; if (!n || !c) { haptic("err"); toast("Add a name and calories.", 1); return; }
-    const x = { name: n, cal: c, protein: +$("qaP").value || 0 }; if ($("qaCb").value) x.carbs = +$("qaCb").value; if ($("qaF").value) x.fat = +$("qaF").value; logFood(sel, entryOf(x, "manual")); closeSheet(); toast("Logged " + n); }
+  if (e.target.closest("#fcOpen")) { goTab("plan"); setTimeout(() => planSeg("food"), 60); }
+  if (e.target.closest("#qaHand")) { haptic(); foodResult({ name: $("qaN").value.trim() || "Meal", items: [] }); addItem(); }
+  const qg = e.target.closest("#qaGo"); if (qg) { const n = $("qaN").value.trim(); if (!n) { haptic("err"); toast("Type or say what you had.", 1); return; } haptic(); qg.disabled = true; qg.textContent = "…"; ai("foodfix", { items: [], text: n }).then(r => { if (!$("qaN")) return; const f = r.food || r; haptic("ok"); foodResult({ name: f.name || n.slice(0, 60), items: f.items }); }).catch(er => { haptic("err"); toast(er.message + " Type the numbers yourself for now.", 1); if (qg.isConnected) { qg.disabled = false; qg.textContent = "Count it"; } }); }
   const rc = e.target.closest("[data-recent]"); if (rc) { const x = openAddFood.recent[+rc.dataset.recent]; logFood(sel, Object.assign({}, x, { id: "e" + Date.now().toString(36), t: Date.now() })); rc.classList.add("added"); toast("Logged " + x.name); }
   const pr = e.target.closest("[data-preset]"); if (pr) { const x = mealOf(pr.dataset.preset); if (x) { logFood(sel, entryOf(x, "preset", pr.dataset.preset)); pr.classList.add("added"); toast("Logged " + x.name); } }
 });
@@ -1430,7 +1430,7 @@ function circleNewSheet(join) { openSheet(join ? `<h3 style="margin-top:0">Join 
   : `<h3 style="margin-top:0">New circle</h3><p class="mute small" style="margin-top:-6px">Name it after what you're locking in on, or just your crew.</p><label class="field"><span>Circle name</span><input id="cName" maxlength="30" placeholder="e.g. 5AM Club"></label><button class="btn acc big" type="button" id="cNewGo"><span class="bl">Create circle</span><span class="spin"></span></button>`);
   setTimeout(() => { const i = $(join ? "cCode" : "cName"); if (i) i.focus(); }, 350); }
 function openCircleView(id) { openCid = id; expand = {}; socTab = "circles"; if ($("socSeg") && location.hash === "#social") socShow("circles"); }
-function go(v) { if (location.hash !== "#" + v) location.hash = "#" + v; else if (v === "social") drawSocial(); }
+function go(v) { if (VIEWS[cur] !== v) goTab(v); else if (v === "social") drawSocial(); }
 async function joinByCode(code) { const { data, error } = await sb.rpc("join_circle", { c: code }); if (error || !data || !data.ok) { toast((data && data.error) || "Couldn't join that circle.", 1); return false; }
   if (!data.already) pushNote({ type: "circle_join", cid: data.id }); haptic("ok"); toast(data.already ? "You're already in " + data.name : "You're in " + data.name); CIRCS = null; await loadCircles(); go("social"); openCircleView(data.id); return true; }
 async function pendingCircle() { let c = ""; try { c = localStorage.getItem("gu_circle") || ""; } catch (e) {} if (!c || !U) return; try { localStorage.removeItem("gu_circle"); } catch (e) {} await joinByCode(c); }
@@ -1784,22 +1784,27 @@ function foodResult(r, imgData, edit) { FR = { r, items: normItems(r), img: imgD
     <p class="set-lbl">What did you actually eat?</p><div class="tellai"><textarea id="frSay" rows="1" maxlength="600" placeholder="no beans, half the rice" aria-label="Tell the AI what you ate"></textarea><button type="button" class="micb" data-mic="frSay" aria-label="Say it instead">${IC.mic}</button><button type="button" class="go" id="frFix">Fix it</button></div>
     <p class="set-lbl">Finished how much?</p><div class="portion" id="frPort">${[[.25, "¼"], [.5, "½"], [.75, "¾"], [1, "All"], [1.5, "1.5x"]].map(([k, n]) => `<button type="button" data-port="${k}">${n}</button>`).join("")}</div>
     <p class="set-lbl">Each food <span class="mute" style="font-weight:400">· untick what you skipped</span></p><div id="frItems"></div>
-    <button class="btn text" type="button" id="frMore">+ Add something else</button><div id="frAdd" hidden class="qa"><input id="faN" placeholder="e.g. Coke, 12 oz" maxlength="60"><div class="qa-r"><label><span>Calories</span><input id="faC" type="number" inputmode="numeric" placeholder="0"></label><label><span>Protein g</span><input id="faP" type="number" inputmode="numeric" placeholder="0"></label></div><button class="btn ghost" type="button" id="faGo">Add it</button></div>
+    <button class="btn text" type="button" id="frMore">+ Add something else</button><div class="tellai" id="frAdd" hidden><textarea id="faN" rows="1" maxlength="200" placeholder="Coke, 12 oz" aria-label="Extra food"></textarea><button type="button" class="micb" data-mic="faN" aria-label="Say it instead">${IC.mic}</button><button type="button" class="go" id="faGo">Add</button></div>
     ${r.tip ? `<p class="small" style="color:var(--acc2)">${esc(r.tip)}</p>` : ""}
     <label class="field"><span>Name</span><input id="frName" value="${esc(r.name || "Meal")}" maxlength="60"></label>
-    <button class="btn acc big" type="button" id="frLog">${edit ? "Save changes" : "Log it"}</button><p class="mute small" style="text-align:center">Photo estimates can be off by 20% or more.</p></div>`, frDraw, 1); }
+    <button class="btn acc big" type="button" id="frLog">${edit ? "Save changes" : "Log it"}</button><p class="mute small" style="text-align:center">These are estimates. Tap Edit on anything that looks wrong.</p></div>`, frDraw, 1); }
 const itemAmt = x => { if (x.k === 1) return x.amount; const s = scaleText(x.amount, x.k); return s !== x.amount ? s : (x.amount ? Math.round(x.k * 100) + "% of " + x.amount : ""); };
-function frDraw() { $("frItems").innerHTML = FR.items.length ? FR.items.map((x, i) => `<div class="fi${x.on ? "" : " off"}" data-fi="${i}"><button type="button" class="tk" data-ftk="${i}" aria-pressed="${x.on}" aria-label="Ate the ${esc(x.name)}">${check}</button><div style="min-width:0"><b>${esc(x.name)}</b><small>${esc(x.on ? itemAmt(x) : "Skipped")}</small></div><span class="fc2">${x.on ? Math.round(x.cal * x.k) : 0}</span><div class="rg"><input type="range" min="0" max="200" step="5" value="${Math.round(x.k * 100)}" style="--v:${x.k * 50}%" data-frg="${i}" aria-label="How much ${esc(x.name)}"><output>${Math.round(x.k * 100)}%</output></div></div>`).join("") : `<p class="mute small">Nothing here. Tell the AI what you had, or add it by hand.</p>`; frTot(); }
+function frDraw() { $("frItems").innerHTML = FR.items.length ? FR.items.map((x, i) => `<div class="fi${x.on ? "" : " off"}" data-fi="${i}"><button type="button" class="tk" data-ftk="${i}" aria-pressed="${x.on}" aria-label="Ate the ${esc(x.name)}">${check}</button><button type="button" class="fi-t" data-fop="${i}" aria-expanded="${!!x.open}"><b>${esc(x.name)}</b><small>${esc(x.on ? itemAmt(x) : "Skipped")}</small></button><button type="button" class="fc2" data-fop="${i}">${x.on ? Math.round(x.cal * x.k) : 0}<small>${x.open ? "Close" : "Edit"}</small></button>${x.open ? `<div class="fi-e"><label class="w2"><span>Food</span><input data-fx="${i}|name" maxlength="60" value="${esc(x.name)}"></label><label class="w2"><span>Amount</span><input data-fx="${i}|amount" maxlength="40" value="${esc(x.amount)}" placeholder="1 cup"></label>${[["cal", "Calories"], ["protein", "Protein g"], ["carbs", "Carbs g"], ["fat", "Fat g"]].map(([m, l]) => `<label><span>${l}</span><input type="number" inputmode="numeric" min="0" data-fx="${i}|${m}" value="${Math.round(x[m])}"></label>`).join("")}</div>` : `<div class="rg"><input type="range" min="0" max="200" step="5" value="${Math.round(x.k * 100)}" style="--v:${x.k * 50}%" data-frg="${i}" aria-label="How much ${esc(x.name)}"><output>${Math.round(x.k * 100)}%</output></div>`}</div>`).join("") : `<p class="mute small">Nothing here yet. Add a food and we'll work out the numbers.</p>`; frTot(); }
+/* open an item's numbers: what you see becomes the new 100% */
+function openItem(i) { const x = FR.items[i]; if (!x) return; if (!x.open && x.k !== 1 && x.k > 0) { x.amount = itemAmt(x); ["cal", "protein", "carbs", "fat"].forEach(m => x[m] = Math.round(x[m] * x.k)); x.k = 1; } x.open = !x.open; frDraw(); }
+function addItem(name) { FR.items.push({ name: name || "New food", amount: "", cal: 0, protein: 0, carbs: 0, fat: 0, k: 1, on: true, open: true }); frDraw(); const n = $("frItems").lastElementChild; if (n) n.scrollIntoView({ block: "center", behavior: RM ? "auto" : "smooth" }); }
+document.addEventListener("input", e => { const f = e.target.closest("[data-fx]"); if (!f || !FR) return; const [i, m] = f.dataset.fx.split("|"), x = FR.items[+i]; x[m] = m === "name" || m === "amount" ? f.value : Math.max(0, +f.value || 0); const row = f.closest(".fi"); if (m === "name") row.querySelector(".fi-t b").textContent = f.value; if (m === "amount") row.querySelector(".fi-t small").textContent = f.value; if (m === "cal") row.querySelector(".fc2").firstChild.textContent = Math.round(x.cal); frTot(); });
+document.addEventListener("click", e => { const o = e.target.closest("[data-fop]"); if (o && FR) { haptic(); openItem(+o.dataset.fop); } });
 function frTot() { const s = frSum(); [["frCal", "cal"], ["frP", "protein"], ["frC", "carbs"], ["frF", "fat"]].forEach(([id, m]) => tween($(id), Math.round(s[m])));
   const on = FR.items.filter(x => x.on), k = on.length && on.every(x => x.k === on[0].k) ? on[0].k : null; document.querySelectorAll("[data-port]").forEach(b => b.classList.toggle("on", +b.dataset.port === k)); }
-document.addEventListener("input", e => { const r = e.target.closest("[data-frg]"); if (!r || !FR) return; const x = FR.items[+r.dataset.frg], row = r.closest(".fi"); x.k = +r.value / 100; r.style.setProperty("--v", r.value / 2 + "%"); r.nextElementSibling.textContent = r.value + "%"; row.querySelector("small").textContent = itemAmt(x); row.querySelector(".fc2").textContent = Math.round(x.cal * x.k); frTot(); });
+document.addEventListener("input", e => { const r = e.target.closest("[data-frg]"); if (!r || !FR) return; const x = FR.items[+r.dataset.frg], row = r.closest(".fi"); x.k = +r.value / 100; r.style.setProperty("--v", r.value / 2 + "%"); r.nextElementSibling.textContent = r.value + "%"; row.querySelector(".fi-t small").textContent = itemAmt(x); row.querySelector(".fc2").firstChild.textContent = Math.round(x.cal * x.k); frTot(); });
 document.addEventListener("click", async e => { const T = e.target;
   const row = T.closest(".fe[data-fe]"); if (row && !T.closest("[data-fdel]")) { const x = flog(sel).find(y => y.id === row.dataset.fe); if (x) { haptic(); foodResult({ name: x.name, cal: x.cal, protein: x.p, carbs: x.c, fat: x.f, items: x.items }, null, x.id); } return; }
   if (!FR) return;
   const p = T.closest("[data-port]"); if (p) { haptic(); FR.items.forEach(x => { if (x.on) x.k = +p.dataset.port; }); frDraw(); }
   const tk = T.closest("[data-ftk]"); if (tk) { haptic(); const x = FR.items[+tk.dataset.ftk]; x.on = !x.on; if (x.on && !x.k) x.k = 1; frDraw(); }
   if (T.closest("#frMore")) { haptic(); $("frAdd").hidden = !$("frAdd").hidden; if (!$("frAdd").hidden) $("faN").focus(); }
-  if (T.closest("#faGo")) { const n = $("faN").value.trim(), c = +$("faC").value || 0; if (!n || !c) { haptic("err"); toast("Add a name and calories. Or type it in the box up top and the AI works it out.", 1); return; } const pr = +$("faP").value || 0, ft = Math.round(Math.max(0, c - pr * 4) * .3 / 9); FR.items.push({ name: n, amount: "", cal: c, protein: pr, fat: ft, carbs: Math.max(0, Math.round((c - pr * 4 - ft * 9) / 4)), k: 1, on: true }); ["faN", "faC", "faP"].forEach(i => $(i).value = ""); $("frAdd").hidden = true; haptic("ok"); frDraw(); }
+  const fa = T.closest("#faGo"); if (fa) { const n = $("faN").value.trim(), mine = FR; if (!n) { haptic("err"); toast("Type or say what else you had.", 1); return; } haptic(); fa.disabled = true; fa.textContent = "…"; try { const r = await ai("foodfix", { items: [], text: n }), l = normItems({ items: (r.food || r).items }); if (FR !== mine) return; if (!l.length) throw new Error("Couldn't work that out."); FR.items.push(...l); $("faN").value = ""; $("frAdd").hidden = true; frDraw(); haptic("ok"); toast("Added. Tap Edit if a number looks off."); } catch (er) { if (FR !== mine) return; haptic("err"); toast(er.message + " Fill in the numbers yourself.", 1); addItem(n); $("faN").value = ""; $("frAdd").hidden = true; } if (fa.isConnected) { fa.disabled = false; fa.textContent = "Add"; } }
   const fx = T.closest("#frFix"); if (fx) { const said = $("frSay").value.trim(); if (!said) { haptic("err"); toast("Type or say what changed.", 1); $("frSay").focus(); return; } fx.disabled = true; fx.textContent = "…"; const mine = FR;
     try { const now = FR.items.filter(x => x.on && x.k > 0).map(x => ({ name: x.name, amount: itemAmt(x), cal: Math.round(x.cal * x.k), protein: Math.round(x.protein * x.k), carbs: Math.round(x.carbs * x.k), fat: Math.round(x.fat * x.k) })); const r = await ai("foodfix", { items: now, text: said }); if (FR !== mine || !$("frItems")) return; const f = r.food || r; FR.items = normItems({ items: f.items }); $("frSay").value = ""; if (f.name) $("frName").value = f.name; frDraw(); haptic("ok"); toast(f.said || "Fixed"); }
     catch (er) { haptic("err"); toast(er.message, 1); } if (fx.isConnected) { fx.disabled = false; fx.textContent = "Fix it"; } }
@@ -1846,6 +1851,99 @@ async function typeInto(el, text) { if (!el || !text) return; const cur0 = el.va
   if (post === "" && el.closest(".jed-b")) { const b = el.closest(".jed-b"); b.scrollTo({ top: b.scrollHeight, behavior: "smooth" }); } }
 document.addEventListener("focusout", e => { if (e.target.matches && e.target.matches("textarea")) e.target.dataset.at = e.target.selectionStart; });
 document.addEventListener("click", async e => { const m = e.target.closest("[data-mic]"); if (!m) return; e.preventDefault(); const t = await listen(); if (t) typeInto($(m.dataset.mic), t); });
+
+/* ================= v3.3: set up your own routine, edit everything, coach ideas ================= */
+const SECS = [["body", "Your stats", "Height, weight", 1, "body"], ["goals", "Your goals", "What you want to change, and what you're building", 1, "target"], ["sleep", "Sleep and week", "Work, school, when you sleep", 1, "clock"], ["training", "Training", "Gym, cardio, how active you are", 1, "gym"], ["food", "Food", "Bulk, lose fat or maintain", 1, "food"], ["money", "Money", "Saving, debt, income", 0, "spark"], ["skin", "Skin and style", "Skin type, hair, grooming", 0, "drop"], ["habits", "Bad habits", "What's holding you back", 0, "moon"]];
+const BLANK = () => ({ blank: true, summary: "", targets: {}, habits: [], schedule: [], meals: {}, sections: [], workouts: [], shopping: [], timeline: [] });
+const isBlank = () => !!(P && P.plan && P.plan.blank);
+/* accounts from before v3.3 answered everything in one go, except money */
+const doneSecs = () => { const a = (P && P.answers) || {}; return Array.isArray(a.done) ? a.done : P && P.plan && !isBlank() ? SECS.map(s => s[0]).filter(s => s !== "money") : []; };
+function hubRows() { const d = doneSecs(); return SECS.map(([k, n, s, req, ic]) => `<button type="button" class="hubr${d.includes(k) ? " ok" : ""}" data-sec="${k}"><span class="hi"><svg viewBox="0 0 24 24">${d.includes(k) ? '<path d="M5 13l4.5 4.500L19 7"/>' : ICONS[ic] || ICONS.spark}</svg></span><span><b>${n}</b><small>${s}</small></span><em>${d.includes(k) ? "Edit" : req ? "Set up" : "Optional"}</em></button>`).join(""); }
+function hubHtml() { const d = doneSecs(), req = SECS.filter(s => s[3]), n = req.filter(s => d.includes(s[0])).length, ready = n === req.length;
+  return `<div class="kicker">${ready ? "Ready when you are" : n + " of " + req.length + " done"}</div><h3>${ready ? "Now build your routine" : "Your routine starts with you"}</h3><p class="mute small">${ready ? "Your coach uses what you told us. You can change anything after." : "Nothing here is pre-made. Tell us about you, a minute each, and your coach builds it around your life."}</p><div class="hubbar"><i style="width:${n / req.length * 100}%"></i></div><div class="hub">${hubRows()}</div><button class="btn acc big" type="button" id="hubGo"${ready ? "" : " disabled"}>Build my routine</button><button class="btn text" type="button" id="elOwn">I'll write my own</button>`; }
+function drawSetup() { const b = isBlank(), el = $("setupCard"); $("v-today").classList.toggle("fresh", b && !habits().length); el.hidden = !b || !!habits().length; if (!el.hidden) el.innerHTML = hubHtml(); }
+function openHub() { haptic(); openSheet(`<h3 style="margin-top:0">About you</h3><p class="mute small">Change any part. Your routine picks up the difference, and your own edits stay.</p><div class="hub">${hubRows()}</div><button class="btn ghost" type="button" id="hubAll">Rebuild my whole routine with AI</button>`, null, 1); }
+function startSec(k) { startOnboarding(P && P.answers, 1, k); }
+function finishSec() { const s = ob.sec, a = Object.assign({}, ob.a); a.done = [...new Set([...doneSecs(), s])].filter(x => x !== "start"); if (s === "food") delete a._; P = Object.assign({}, P, { id: U.id, name: a.name, answers: a });
+  if (!P.plan) P.plan = BLANK(); let msg = "Saved"; if (!isBlank()) msg = mergeSec(s) || msg; saveProfile(); show("appScreen", s === "start" ? "up" : -1); drawAll(); settle(); haptic("ok");
+  if (s !== "start") { const left = SECS.filter(x => x[3] && !a.done.includes(x[0])).length; toast(isBlank() ? (left ? left + " to go" : "That's everything. Build your routine.") : msg); } }
+/* a section changed after the routine exists: update just that part, never touch what they edited */
+function mergeSec(s) { const a = P.answers, t = tailorTargets(a), p = P.plan = Object.assign({}, P.plan), T0 = Object.assign({}, p.targets), have = new Set(habits().map(h => h.id)), IDS = { sleep: ["wake", "phone", "bed"], training: ["train", "walk"], food: ["protein", "meals"], money: ["spend", "hustle", "save", "learn"], skin: ["am", "pm", "eyes", "teeth", "posture"], habits: ["caf", "soda", "nic", "snack"], goals: ["life"], body: [] }[s] || [];
+  if (/body|food|training/.test(s) && !isMinor(a)) ["calories", "protein_g", "fat_g", "carbs_g"].forEach(k => T0[k] = t[k]); if (s === "body" || s === "food") p.meals = tailorMeals(a, t); if (s === "sleep") { T0.wake = a.wake || T0.wake; T0.bed = a.bed || T0.bed; if (a.wake) a.alarm = a.wake; if (a.bed) a.bedtime = a.bed; } if (s === "training") { T0.gym_days = t.gym_days; const w = tailorWorkouts(a); p.workouts = w.list; p.training_style = w.style; p.workout_notes = w.notes; } if (s === "skin" && !p.skincare) p.skincare = tailorSkin(a); p.targets = T0;
+  const add = starterHabits(a).filter(h => IDS.includes(h.id) && !have.has(h.id)); p.habits = [...habits(), ...add].sort((x, y) => GROUPS.indexOf(x.group) - GROUPS.indexOf(y.group)); return add.length ? `Added ${add.length} thing${add.length > 1 ? "s" : ""} to your routine` : "Routine updated"; }
+/* only cover the parts they set up */
+function limitPlan(p, a) { if (!Array.isArray(a.done)) return p; const has = k => a.done.includes(k); if (!has("skin")) { delete p.skincare; p.shopping = (p.shopping || []).filter(x => !/cleanser|sunscreen|spf|serum|moistur|cream|acid/i.test(x.item)); p.sections = (p.sections || []).filter(x => !/skin|eye|hair|groom|teeth|scent|wardrobe/i.test(x.title)); p.habits = (p.habits || []).filter(h => !/skincare|spf|eye cream|serum/i.test(h.text)); } if (a.train_where === "Not training yet") p.workouts = p.workouts || []; return p; }
+
+/* ---------- routine tab: see it, edit it, ask the coach ---------- */
+const PEN = IC.pen, edB = k => `<button type="button" class="chip edb" data-ed="${k}">${PEN}Edit</button>`;
+function routineHtml() { const hs = habits(), p = plan(); if (isBlank() && !hs.length) return `<div class="card hubc">${hubHtml()}</div>`;
+  const miss = SECS.filter(s => !doneSecs().includes(s[0]));
+  return `<div class="card rt"><button type="button" class="rt-n" id="rtName"><h3>${esc(p.name || "My routine")}</h3>${PEN}</button>${GROUPS.map(g => { const l = hs.filter(h => (GROUPS.includes(h.group) ? h.group : "Day") === g); return `<div class="grp"><span>${g}</span><button type="button" class="linkbtn" data-hadd="${g}">+ Add</button></div>${l.map(h => `<button type="button" class="rtr" data-hed="${esc(h.id)}"><span><b>${esc(h.text)}</b>${h.note ? `<small>${esc(h.note)}</small>` : ""}</span>${chev}</button>`).join("") || `<p class="mute small" style="margin:4px 0 8px">Nothing yet</p>`}`; }).join("")}
+    <button class="btn acc" type="button" id="rtIdeas" style="margin-top:14px">Ask the coach for ideas</button></div>${miss.length ? `<div class="hscroll rt-miss">${miss.map(s => `<button type="button" class="chip" data-sec="${s[0]}">+ ${s[1]}</button>`).join("")}</div>` : ""}`; }
+let HE = null;
+function openHabit(id, g) { haptic(); const h = habits().find(x => x.id === id); HE = h ? Object.assign({}, h) : { id: null, group: g || "Morning", text: "", note: "" }; if (!GROUPS.includes(HE.group)) HE.group = "Day";
+  openSheet(`<h3 style="margin-top:0">${h ? "Edit this" : "Add to your routine"}</h3><label class="field"><span>Name</span><input id="heT" maxlength="80" value="${esc(HE.text)}" placeholder="e.g. Read 10 pages"></label>
+    <div class="seg" id="heG" style="--n:3"><i></i>${GROUPS.map(x => `<button type="button">${x}</button>`).join("")}</div>
+    <label class="field"><span>How to do it (shows under it)</span><textarea id="heN" maxlength="240" rows="2" placeholder="Optional. Steps, amounts, reminders.">${esc(HE.note || "")}</textarea></label>
+    <div id="heC"><button class="btn ghost" type="button" id="heAsk">Ask the coach how to do this better</button></div>
+    <button class="btn acc big" type="button" id="heOk">${h ? "Save" : "Add it"}</button>${h ? `<div class="he-m"><button type="button" class="chip" data-hmv="-1">Move up</button><button type="button" class="chip" data-hmv="1">Move down</button><button type="button" class="chip" id="heDel" style="color:#ff8a72">Remove</button></div>` : ""}`, () => segTo($("heG"), GROUPS.indexOf(HE.group)), 1); }
+const redoRoutine = list => { if (isBlank() && list.length) { P.plan = Object.assign({}, P.plan); delete P.plan.blank; } setHabits(list); drawPlan(); drawSetup(); };
+const byGroup = l => l.map((h, i) => [GROUPS.indexOf(h.group), i, h]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+function openIdeas() { haptic(); openSheet(`<h3 style="margin-top:0">Coach ideas</h3><div id="idL"><p class="mute small">Looking at your goals and what you already do…</p><div class="skel sm"></div><div class="skel sm"></div><div class="skel sm"></div></div>`, null, 1);
+  ai("routine", { mode: "ideas", have: habits().map(h => h.text) }).then(r => { if (!$("idL")) return; openIdeas.l = (r.ideas || []).filter(x => x && x.text); $("idL").innerHTML = openIdeas.l.map((x, i) => `<div class="mq"><b>${esc(x.text)}</b> <small>· ${esc(x.group || "Day")}</small>${x.note ? `<p style="margin:6px 0">${esc(x.note)}</p>` : ""}${x.why ? `<small>${esc(x.why)}</small>` : ""}<div class="ac" style="margin-top:10px"><button type="button" class="chip" data-idadd="${i}">+ Add to my routine</button></div></div>`).join("") || `<p class="mute">Nothing new right now. Your routine looks solid.</p>`; }).catch(er => { if ($("idL")) $("idL").innerHTML = `<p class="ferr">${esc(er.message)}</p>`; }); }
+/* editors for the rest of the plan */
+let ED = null; const lines = v => String(v || "").split("\n").map(s => s.trim()).filter(Boolean);
+const setPlan = o => { P.plan = Object.assign({}, plan(), o); saveProfile(); drawPlan(); drawNow(); drawRing(false); };
+const TA = (id, l, v, r) => `<label class="field"><span>${l}</span><textarea id="${id}" rows="${r || 5}">${esc(v)}</textarea></label>`;
+const schRow = (r, i) => `<div class="scr" data-f="${r.flex ? 1 : ""}"><input type="time" value="${r.v}" aria-label="Time"><input class="tx" maxlength="120" value="${esc(r.text)}" placeholder="What happens" aria-label="What"><button type="button" class="cl-del" data-scx aria-label="Remove">${IC.x}</button></div>`;
+const wkBox = w => `<div class="card wkb"><label class="field"><span>Name</span><input class="wn" maxlength="40" value="${esc(w.name || "")}" placeholder="e.g. Leg day"></label><label class="field"><span>One exercise per line, with sets</span><textarea class="wx" rows="5" placeholder="Squat | 3 x 8">${esc((w.exercises || []).map(x => x.name + (x.sets ? " | " + x.sets : "")).join("\n"))}</textarea></label><button type="button" class="chip" data-wkx style="color:#ff8a72">Remove workout</button></div>`;
+function openEd(k) { haptic(); ED = k; const p = plan(); let b = "", t = "";
+  if (k === "schedule") { t = "Daily schedule"; const m = schedMins(); b = `<div id="scL">${m.map(r => schRow({ v: String(Math.floor(r.v / 60) % 24).padStart(2, "0") + ":" + String(r.v % 60).padStart(2, "0"), text: r.text, flex: ((p.schedule || []).find(x => x.text === r.text) || {}).flex })).join("")}</div><button class="btn text" type="button" id="scAdd">+ Add a time</button>`; }
+  else if (k === "skincare") { t = "Skincare"; const s = p.skincare || {}; b = `<p class="mute small">One step per line.</p>` + TA("edA", "Morning", (s.am || []).join("\n")) + TA("edB", "Night", (s.pm || []).join("\n")) + TA("edC", "Notes", s.notes || "", 2); }
+  else if (k === "workouts") { t = "Training"; b = `<div id="wkL">${(p.workouts || []).map(wkBox).join("")}</div><button class="btn text" type="button" id="wkAdd">+ Add a workout</button>`; }
+  else { const s = (p.sections || [])[+k.slice(1)] || {}; t = s.title || "Section"; b = `<label class="field"><span>Name</span><input id="edA" maxlength="40" value="${esc(s.title || "")}"></label>` + TA("edB", "One tip per line", (s.bullets || []).join("\n"), 6); }
+  openSheet(`<h3 style="margin-top:0">${esc(t)}</h3>${b}<button class="btn acc big" type="button" id="edOk">Save</button>${k === "schedule" || k === "workouts" ? "" : `<button class="btn text" type="button" id="edDel" style="color:#ff8a72">Remove this section</button>`}`, null, 1); }
+function saveEd() { const p = plan(), k = ED;
+  if (k === "schedule") { const l = [...document.querySelectorAll("#scL .scr")].map(r => ({ v: r.querySelector("input").value, text: r.querySelector(".tx").value.trim(), flex: !!r.dataset.f })).filter(r => r.v && r.text), st = l.length ? Math.min(...l.map(r => r.v).filter(v => v >= "04:00").map(v => +v.replace(":", ""))) : 0; l.sort((a, b) => { const o = r => { const n = +r.v.replace(":", ""); return n < 400 && st >= 400 ? n + 2400 : n; }; return o(a) - o(b); }); setPlan({ schedule: l.map(r => ({ time: fmtT(r.v), text: r.text, flex: r.flex })) }); }
+  else if (k === "skincare") setPlan({ skincare: { am: lines($("edA").value), pm: lines($("edB").value), notes: $("edC").value.trim() } });
+  else if (k === "workouts") { const old = (p.workouts || []).flatMap(w => w.exercises || []); setPlan({ workouts: [...document.querySelectorAll("#wkL .wkb")].map(b => { const n = b.querySelector(".wn").value.trim() || "Workout", was = (p.workouts || []).find(w => w.name === n) || {}; return { name: n, focus: was.focus || "", exercises: lines(b.querySelector(".wx").value).map(l => { const [nm, ...s] = l.split("|"), o = old.find(x => x.name === nm.trim()) || {}; return { name: nm.trim(), sets: s.join("|").trim(), why: o.why || "", how: o.how || "" }; }) }; }).filter(w => w.exercises.length) }); }
+  else { const i = +k.slice(1); setPlan({ sections: (p.sections || []).map((s, j) => j === i ? Object.assign({}, s, { title: $("edA").value.trim() || s.title, bullets: lines($("edB").value) }) : s) }); }
+  closeSheet(); haptic("ok"); toast("Saved"); }
+document.addEventListener("click", async e => { const T = e.target;
+  const sc = T.closest("[data-sec]"); if (sc) { haptic(); closeSheet(); startSec(sc.dataset.sec); return; }
+  if (T.closest("#hubGo")) { haptic("ok"); ob = { i: 0, a: Object.assign({}, P.answers), sec: null }; buildPlan(); return; }
+  const ha = T.closest("#hubAll"); if (ha) { if (!ha.dataset.sure) { ha.dataset.sure = 1; ha.textContent = "This replaces your edits. Tap again."; haptic("err"); return; } closeSheet(); ob = { i: 0, a: Object.assign({}, P.answers, { done: doneSecs() }), sec: null }; buildPlan(); return; }
+  if (T.closest("#rtName")) { haptic(); openSheet(`<h3 style="margin-top:0">Name your routine</h3><label class="field"><input id="rnI" maxlength="40" value="${esc(plan().name || "My routine")}"></label><button class="btn acc big" type="button" id="rnOk">Save</button>`); }
+  if (T.closest("#rnOk")) { setPlan({ name: $("rnI").value.trim() || "My routine" }); closeSheet(); haptic("ok"); }
+  const he = T.closest("[data-hed]"); if (he) openHabit(he.dataset.hed); const hd = T.closest("[data-hadd]"); if (hd) openHabit(null, hd.dataset.hadd); if (T.closest("#rtIdeas")) openIdeas();
+  const hg = T.closest("#heG button"); if (hg && HE) { haptic(); const i = [...hg.parentElement.querySelectorAll("button")].indexOf(hg); HE.group = GROUPS[i]; segTo($("heG"), i); }
+  if (T.closest("#heOk") && HE) { const t = $("heT").value.trim(), n = $("heN").value.trim(); if (!t) { haptic("err"); toast("Give it a name.", 1); $("heT").focus(); return; } const isN = !HE.id, it = Object.assign({}, HE, { id: HE.id || "c" + Date.now().toString(36), text: t, note: n }); redoRoutine(byGroup(isN ? [...habits(), it] : habits().map(h => h.id === it.id ? it : h))); closeSheet(); haptic("ok"); toast(isN ? "Added" : "Saved"); }
+  const hm = T.closest("[data-hmv]"); if (hm && HE) { haptic(); const l = habits().slice(), i = l.findIndex(h => h.id === HE.id), d = +hm.dataset.hmv; let j = i + d; while (l[j] && l[j].group !== l[i].group) j += d; if (l[j]) { [l[i], l[j]] = [l[j], l[i]]; redoRoutine(l); toast(d < 0 ? "Moved up" : "Moved down"); } else toast("It's already at the " + (d < 0 ? "top" : "bottom") + "."); }
+  const dl = T.closest("#heDel"); if (dl && HE) { if (!dl.dataset.sure) { dl.dataset.sure = 1; dl.textContent = "Tap again"; haptic("err"); return; } redoRoutine(habits().filter(h => h.id !== HE.id)); closeSheet(); toast("Removed"); }
+  const ak = T.closest("#heAsk"); if (ak) { const t = $("heT").value.trim(); if (!t) { haptic("err"); toast("Name it first.", 1); return; } haptic(); ak.disabled = true; ak.textContent = "Thinking…"; const me = HE; try { const r = await ai("routine", { mode: "tip", item: t, note: $("heN").value.trim(), group: HE.group }); if (HE !== me || !$("heC")) return; openHabit.r = r; haptic("ok"); $("heC").innerHTML = `<div class="jed-ai"><div class="kicker">Coach</div><p><b>${esc(r.better || t)}</b></p><p>${esc(r.how || "")}</p>${r.why ? `<p class="mute small">${esc(r.why)}</p>` : ""}<button type="button" class="chip" id="heUse">Use this</button></div>`; } catch (er) { haptic("err"); toast(er.message, 1); if (ak.isConnected) { ak.disabled = false; ak.textContent = "Ask the coach how to do this better"; } } }
+  if (T.closest("#heUse")) { const r = openHabit.r; haptic("ok"); if (r.better) $("heT").value = r.better.slice(0, 80); if (r.how) $("heN").value = r.how.slice(0, 240); $("heC").innerHTML = ""; }
+  const ia = T.closest("[data-idadd]"); if (ia) { const x = openIdeas.l[+ia.dataset.idadd]; ia.disabled = true; ia.textContent = "Added"; haptic("ok"); redoRoutine(byGroup([...habits(), { id: "c" + Date.now().toString(36), group: GROUPS.includes(x.group) ? x.group : "Day", text: x.text.slice(0, 80), note: String(x.note || "").slice(0, 240) }])); }
+  const ed = T.closest("[data-ed]"); if (ed) { e.preventDefault(); openEd(ed.dataset.ed); } if (T.closest("#edOk")) saveEd(); if (T.closest("#scAdd")) { haptic(); $("scL").insertAdjacentHTML("beforeend", schRow({ v: "12:00", text: "" })); } if (T.closest("#wkAdd")) { haptic(); $("wkL").insertAdjacentHTML("beforeend", wkBox({})); } const sx = T.closest("[data-scx]"); if (sx) { haptic(); sx.closest(".scr").remove(); } const wx = T.closest("[data-wkx]"); if (wx) { haptic(); wx.closest(".wkb").remove(); }
+  const xd = T.closest("#edDel"); if (xd) { if (!xd.dataset.sure) { xd.dataset.sure = 1; xd.textContent = "Tap again to remove"; haptic("err"); return; } if (ED === "skincare") setPlan({ skincare: null }); else setPlan({ sections: (plan().sections || []).filter((s, j) => j !== +ED.slice(1)) }); closeSheet(); toast("Removed"); } });
+
+/* ---------- tabs: one surface you slide between, by finger or by tapping ---------- */
+const TAPP = $("appScreen"), tabEls = () => [...document.querySelectorAll(".tabbar a")];
+function pillAt(f, drag) { const t = tabEls(), a = t[Math.max(0, Math.floor(f))], b = t[Math.min(t.length - 1, Math.ceil(f))], p = $("pill"); if (!a || !a.offsetWidth) return; p.style.transition = drag ? "none" : ""; p.style.width = a.offsetWidth + "px"; p.style.transform = `translateX(${a.offsetLeft - 6 + (b.offsetLeft - a.offsetLeft) * (f - Math.floor(f))}px)`; }
+let SW = null;
+function swPrep(v) { const i = VIEWS.indexOf(v), c = $("v-" + VIEWS[cur]), n = $("v-" + v), y = window.scrollY; const s = SW = { v, i, c, n, y, dir: i > cur ? 1 : -1, W: innerWidth, to: 0 }; TAPP.classList.add("swiping"); const L0 = c.offsetLeft, w = c.offsetWidth, t0 = c.offsetTop; c.classList.add("noan");
+  n.style.cssText = `position:absolute;margin:0;left:${L0}px;width:${w}px;top:${t0 + y}px;transform:translateX(${s.dir * s.W}px)`; n.classList.add("noan", "peek"); paint(v); if (window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" }); if (v === "coach") { s.to = Math.max(0, Math.round(t0 + n.offsetHeight + parseFloat(getComputedStyle(TAPP).paddingBottom) - innerHeight)); n.style.top = t0 + y - s.to + "px"; } if (VIEWS[cur] === "coach") $("composer").classList.add("away"); return s; }
+function swMove(dx) { const s = SW; s.c.style.transform = `translateX(${dx}px)`; s.n.style.transform = `translateX(${dx + s.dir * s.W}px)`; pillAt(cur - Math.max(-1, Math.min(1, dx / s.W)), 1); }
+function swEnd(ok, v0) { const s = SW; if (!s || s.fin) return; s.fin = 1; const ms = Math.max(170, Math.min(320, 320 - (v0 || 0) * 140)), tr = `transform ${ms}ms cubic-bezier(.22,.8,.26,1)`; s.c.style.transition = s.n.style.transition = tr; void s.c.offsetWidth; s.c.style.transform = ok ? `translateX(${-s.dir * s.W}px)` : "translateX(0)"; s.n.style.transform = ok ? "translateX(0)" : `translateX(${s.dir * s.W}px)`; pillAt(ok ? s.i : cur); tabEls().forEach((a, i) => a.classList.toggle("on", i === (ok ? s.i : cur))); if (ok) haptic();
+  setTimeout(() => { s.c.style.cssText = s.n.style.cssText = ""; s.n.classList.remove("peek"); TAPP.classList.remove("swiping"); $("composer").classList.remove("away"); SW = null; if (ok) { setTab(s.v, 1); window.scrollTo({ top: s.to, behavior: "instant" }); if (s.v === "coach") $("composer").classList.add("in"); } }, ms + 20); }
+function goTab(v) { if (SW) return; if (TAPP.hidden || cur < 0) { history.replaceState(null, "", "#" + v); route(); return; } if (VIEWS[cur] === v) { window.scrollTo({ top: 0, behavior: RM ? "auto" : "smooth" }); return; } document.activeElement && document.activeElement.blur(); if (RM) { paint(v); setTab(v); window.scrollTo(0, v === "coach" ? document.body.scrollHeight : 0); return; } swPrep(v); requestAnimationFrame(() => requestAnimationFrame(() => swEnd(true))); }
+document.querySelector(".tabbar").addEventListener("click", e => { const a = e.target.closest("a[data-v]"); if (!a) return; e.preventDefault(); goTab(a.dataset.v); });
+(() => { let x0, y0, t0, on = 0, lock = 0, dx = 0; const sideways = el => { for (; el && el !== TAPP; el = el.parentElement) { if (/^(INPUT|TEXTAREA|SELECT|CANVAS|VIDEO)$/.test(el.tagName)) return true; if (el.scrollWidth > el.clientWidth + 6 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; } return false; };
+  TAPP.addEventListener("touchstart", e => { on = 0; lock = 0; if (SW || e.touches.length > 1 || document.body.matches(".sheet-on,.jed-on,.map-on") || sideways(e.target)) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = e.timeStamp; dx = 0; on = 1; }, { passive: true });
+  TAPP.addEventListener("touchmove", e => { if (!on) return; const t = e.touches[0], X = t.clientX - x0, Y = t.clientY - y0; if (!lock) { if (Math.abs(Y) > 10 && Math.abs(Y) > Math.abs(X)) { on = 0; return; } if (Math.abs(X) < 12 || Math.abs(X) < Math.abs(Y) * 1.4) return; lock = 1; document.activeElement && document.activeElement.blur(); }
+    if (e.cancelable) e.preventDefault(); const j = cur + (X < 0 ? 1 : -1); if (!VIEWS[j]) { if (SW) { SW.n.style.cssText = ""; SW.n.classList.remove("peek"); SW = null; } dx = X * .22; $("v-" + VIEWS[cur]).style.transform = `translateX(${dx}px)`; TAPP.classList.add("swiping"); return; }
+    if (!SW || SW.i !== j) { if (SW) { SW.n.style.cssText = ""; SW.n.classList.remove("peek"); } swPrep(VIEWS[j]); } dx = X; swMove(dx); }, { passive: false });
+  const up = e => { if (!on || !lock) { on = 0; return; } on = 0; const v = Math.abs(dx) / Math.max(1, e.timeStamp - t0); if (!SW) { const c = $("v-" + VIEWS[cur]); c.classList.add("noan"); c.style.transition = "transform .3s cubic-bezier(.22,.8,.26,1)"; c.style.transform = "translateX(0)"; setTimeout(() => { if (!SW) { c.style.cssText = ""; TAPP.classList.remove("swiping"); } }, 320); return; } swEnd(e.type === "touchend" && (Math.abs(dx) > SW.W * .32 || (v > .35 && Math.abs(dx) > 40)), Math.min(1, v)); };
+  TAPP.addEventListener("touchend", up); TAPP.addEventListener("touchcancel", up); })();
 
 /* ---------- journal ---------- */
 let JR = [], JE = null, jF = "All", jDay = null, jQs = "", jM = null, jPi = null, jSaveT = null, jUrl = {};
@@ -1913,7 +2011,7 @@ async function jWeekRecap(b) { b.disabled = true; openSheet(`<h3 style="margin-t
   try { const w = (await ai("journal", { mode: "week" })).week, li = (t, a) => (a || []).length ? `<p class="set-lbl">${t}</p><ul style="margin:0;padding-left:20px">${a.map(s => `<li style="margin:6px 0">${esc(s)}</li>`).join("")}</ul>` : ""; openSheet(`<p class="eyebrow">Your last 7 days</p><h3 style="font-size:26px;margin-top:4px">${esc(w.headline)}</h3>${careBox(w.care)}<p>${esc(w.summary)}</p>${li("Wins", w.wins)}${li("Patterns", w.patterns)}${w.focus ? `<p class="set-lbl">Next week</p><p>${esc(w.focus)}</p>` : ""}${w.question ? `<div class="card" style="margin-top:14px"><b>${esc(w.question)}</b><button class="btn acc" type="button" id="jwQ" style="margin-top:12px">Write about it</button></div>` : ""}`, () => { if ($("jwQ")) $("jwQ").onclick = () => { closeSheet(); openEntry(newEntry({ title: w.question.slice(0, 120), kind: "prompt" }), 1); }; }, 1); haptic("ok"); }
   catch (er) { closeSheet(); haptic("err"); toast(er.message, 1); } b.disabled = false; }
 document.addEventListener("click", async e => { const T = e.target;
-  if (T.closest("#jrMic")) { e.preventDefault(); location.hash = "#journal"; talkEntry(); return; } if (T.closest("#jrCard")) { haptic(); location.hash = "#journal"; }
+  if (T.closest("#jrMic")) { e.preventDefault(); goTab("journal"); talkEntry(); return; } if (T.closest("#jrCard")) { haptic(); goTab("journal"); }
   if (T.closest("#jTalk")) talkEntry();
   const jt = T.closest("[data-jt]"); if (jt) { const k = jt.dataset.jt, x = newEntry({ kind: k, title: k === "free" || k === "dump" ? "" : JT[k][0], body: JT[k][2] }); x._tpl = JT[k][2] || null; if (x._tpl) { x.title = ""; } openEntry(x, 1); if (x._tpl) $("jeT").placeholder = JT[k][0]; }
   const jm = T.closest("[data-jm]"); if (jm) { const n = +jm.dataset.jm; haptic("ok"); let x = JR.find(y => y.day === today && y.mood); if (x) x.mood = n; else x = newEntry({ kind: "mood", mood: n }); saveEntry(x); drawJournal(); toast("Logged. Tap the entry to add why."); }
@@ -2116,6 +2214,7 @@ async function demoAI(action, p) { const db = store.get("gu_demo_db", {}); db.ve
   if (action === "skin") return { skin: { skin_type: "Combination", summary: "Demo read: mostly clear skin with some oil on the T-zone and a few dark marks on the cheeks. Under-eyes look a little tired.", photo_quality: "good", strengths: ["Even tone on the forehead", "No active redness", "Healthy barrier"], concerns: [{ area: "Cheeks", issue: "Dark marks", level: "Moderate", note: "A few flat brown spots from old breakouts.", fix: "Daily SPF plus azelaic acid or niacinamide fades them over 8 to 12 weeks." }, { area: "Nose and forehead", issue: "Shine and pores", level: "Mild", note: "Oil shows on the T-zone.", fix: "Gentle cleanser twice a day and a light gel moisturizer." }, { area: "Under-eyes", issue: "Dark circles", level: "Mild", note: "Some shadowing under both eyes.", fix: "Sleep 7.5+ hours and a caffeine eye cream in the morning." }], am: ["Gentle cleanser", "Niacinamide serum", "Light moisturizer", "SPF 50"], pm: ["Gentle cleanser", "Azelaic acid 10%", "Moisturizer"], weekly: ["BHA exfoliant once a week"], look_for: [{ type: "Sunscreen", ingredient: "SPF 50", why: "Stops dark marks from getting darker" }, { type: "Serum", ingredient: "Azelaic acid", why: "Fades marks and calms breakouts" }], habits: ["Clean pillowcase twice a week"], see_derm: "", notes: "Give it 8 weeks before judging results." } };
   if (action === "food") return { food: { name: "Chicken burrito bowl", confidence: "medium", cal: 780, protein: 58, carbs: 71, fat: 22, items: [{ name: "Grilled chicken", amount: "6 oz", cal: 280, protein: 40, carbs: 0, fat: 8 }, { name: "White rice", amount: "1 cup", cal: 210, protein: 4, carbs: 45, fat: 0 }, { name: "Black beans", amount: "1/2 cup", cal: 110, protein: 7, carbs: 20, fat: 0 }, { name: "Cheese + salsa", amount: "1/4 cup", cal: 180, protein: 7, carbs: 6, fat: 14 }], tip: "Solid protein. Ask for extra veggies to stay full longer." } };
   if (action === "foodfix") return { food: { name: "Chicken burrito bowl + Coke", said: "Half the rice, no beans, added a Coke", items: [{ name: "Grilled chicken", amount: "6 oz", cal: 280, protein: 40, carbs: 0, fat: 8 }, { name: "White rice", amount: "1/2 cup", cal: 105, protein: 2, carbs: 22, fat: 0 }, { name: "Cheese + salsa", amount: "1/4 cup", cal: 180, protein: 7, carbs: 6, fat: 14 }, { name: "Coke", amount: "12 oz can", cal: 140, protein: 0, carbs: 39, fat: 0 }] } };
+  if (action === "routine") return p.mode === "ideas" ? { ideas: [{ text: "Walk 10 min after dinner", group: "Night", note: "Right after you eat, phone in your pocket.", why: "Helps your sleep goal and costs nothing." }, { text: "Pack your gym bag", group: "Night", note: "Shoes, water, shaker by the door.", why: "You train 4 days, this removes the excuse." }, { text: "Plan tomorrow's top 3", group: "Night", note: "Write them in your journal.", why: "Keeps your main goal moving." }] } : { better: p.item + ", 10 minutes", how: "Do it right after you brush your teeth so you never have to remember it.", why: "Tying it to something you already do makes it stick." };
   if (action === "mealplan") return { meals: tailorMeals(p.answers, p.targets) };
   if (action === "voice") return { text: $("frSay") && document.body.classList.contains("sheet-on") ? "I left half the rice, didn't touch the beans, and I had a Coke with it." : "Okay so today was actually pretty good. I got up on the first alarm, which never happens, and I got my lift in before class. I was tired as hell by the end but I still did it." };
   if (action === "journal") return p.mode === "week" ? { week: { headline: "You kept showing up", summary: "Most of what you wrote was about getting up on time and training even when you were tired. That's the pattern worth keeping.", wins: ["Up on the first alarm", "Trained before class"], patterns: ["You feel best on days you train early"], question: "What makes the early days easier?", focus: "Set clothes out the night before", care: "" } } : p.mode === "tidy" ? { title: "First alarm", body: p.text } : { reply: "Getting up on the first alarm and still lifting while tired is a real win. Sounds like you surprised yourself a bit.", question: "What was different about this morning?", care: "" };

@@ -61,3 +61,9 @@
 - Coach: chat_threads + chat.thread_id. The AI function returns {reply, thread}.
 - Moderation: supabase/journal_mod.sql. A blocked insert is silently dropped, so inserts must use `.select().single()` and call `modErr(error)`. Word list lives ONLY in the database table mod_terms (private copy outside this repo). Never commit it. Founder panel: Settings > Moderation (member No. 1).
 - Deploying the AI function: the dashboard copy is one line that imports supabase/functions/ai/index.ts from this repo at a fixed commit. To update it: push, then change the commit hash in the dashboard and deploy.
+
+## v3.3 (Dec 21 2026): own routine, food estimates, sliding tabs
+- New users answer only name + age. `P.plan = BLANK()` (plan.blank) and the setup hub (`hubHtml`, SECS) shows on Today and Plan until they build. STEPS carry `g` (section); `startSec(k)` runs one section, `finishSec` saves to `answers.done`. `mergeSec` updates an existing routine without touching edits. `limitPlan` drops areas they didn't set up.
+- Routine items: {id, group, text, note}. Edited on Plan > Routine (`openHabit`), other plan parts via `openEd(kind)`. AI action `routine` (mode tip | ideas).
+- Food: typed items go through `foodfix` with an empty list; each item in the editor has editable numbers (`openItem`).
+- Tabs: `goTab(v)` slides, finger swipe uses the same `swPrep/swMove/swEnd`. The URL hash is replaced, never pushed. #appScreen must be position:relative while swiping or the page widens.

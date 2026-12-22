@@ -15,7 +15,7 @@
 <title>Wakora Lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<script>window.BUILD="1797914183";</script>
+<script>window.BUILD="1797916357";</script>
 <style>
 :root{color-scheme:dark;--bg:#0c0d0c;--card:#141614;--card2:#1b1e1a;--line:#262a24;--ink:#f1f3ec;--mute:#8d8c88;--acc:#c6f432;--acc2:#ddff7a;--hot:#ff6a4d;--ok:#8fd6ae;--warn:#ffc45a;--ease:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -1017,6 +1017,16 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
 .ckrow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:10px -18px -4px;padding:0 18px 4px}.ck{flex:none;min-height:44px;cursor:pointer;color:var(--ink);font-weight:600}.ck.on{background:var(--acc);border-color:var(--acc);color:#121412}
 </style>
 <style>
+/* v3.3: setup hub, routine editor, item editor, sliding tabs */
+.fresh .dnav,.fresh .ringwrap,.fresh .lockbar,.fresh .tchips,.fresh #nowCard,.fresh #alarmCard,.fresh #list,.fresh .streakchip{display:none!important}
+.hubc h3{font-size:23px;margin:4px 0 6px}.hubbar{height:7px;border-radius:9px;background:#262a24;overflow:hidden;margin:14px 0 8px}.hubbar i{display:block;height:100%;border-radius:9px;background:var(--acc);transition:width .6s var(--spring)}
+.hub{margin:4px 0 14px}.hubr{display:flex;align-items:center;gap:13px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 0;color:var(--ink);font:inherit;cursor:pointer;min-height:62px}.hubr:last-child{border:0}.hubr>span:nth-child(2){flex:1;min-width:0}.hubr b{display:block;font-weight:600}.hubr small{color:var(--mute)}.hubr em{font:600 13px Inter,sans-serif;color:var(--acc2);flex:none}.hubr.ok em{color:var(--mute)}.hubr .hi{width:42px;height:42px;border-radius:14px;background:var(--card2);display:grid;place-items:center;flex:none}.hubr .hi svg{width:21px;height:21px;fill:none;stroke:var(--acc2);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.hubr.ok .hi{background:var(--acc)}.hubr.ok .hi svg{stroke:#101210;stroke-width:2.6}
+.rt-n{display:flex;align-items:center;gap:9px;background:none;border:0;color:var(--ink);padding:4px 0;min-height:44px;cursor:pointer;text-align:left}.rt-n h3{margin:0;font-size:22px}.rt-n .ic{width:17px;height:17px;stroke:var(--mute)}.rt .grp{margin:12px 0 2px;align-items:center}.rt .grp .linkbtn{margin:0;padding:10px 0 10px 16px}.rtr{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 0;color:var(--ink);font:inherit;cursor:pointer;min-height:48px}.rtr span{flex:1;min-width:0}.rtr b{display:block;font-weight:500}.rtr small{display:block;color:var(--mute);margin-top:2px}.rt-miss{display:flex;gap:8px;overflow-x:auto;margin:0 -18px 12px;padding:0 18px}.rt-miss .chip{flex:none;cursor:pointer;color:var(--acc2);min-height:42px}
+.edb{float:right;cursor:pointer;color:var(--ink);min-height:38px;margin:0 0 8px 10px}.edb .ic{width:14px;height:14px}.he-m{display:flex;gap:8px;justify-content:center;margin-top:12px}.he-m .chip{cursor:pointer;color:var(--ink);min-height:42px}#heC{margin:4px 0 12px}
+.scr{display:flex;gap:8px;align-items:center;margin-bottom:8px}.scr input{background:var(--card2);border:1px solid var(--line);border-radius:14px;color:var(--ink);font:16px Inter,sans-serif;padding:11px 10px;min-width:0}.scr input[type=time]{flex:none;width:118px}.scr .tx{flex:1}.wkb{margin:0 0 12px;background:var(--card2)}.wkb .chip{cursor:pointer}
+.tt small{display:block;color:var(--mute);font-size:13px;font-weight:400;margin-top:2px}.done .tt small{opacity:.6}
+.fi-t{background:none;border:0;color:var(--ink);font:inherit;text-align:left;padding:0;min-width:0;cursor:pointer}.fi button.fc2{background:none;border:0;color:var(--ink);cursor:pointer;padding:0 0 0 8px;min-height:44px}.fc2 small{display:block;font:600 12px Inter,sans-serif;color:var(--acc2)}.fi-e{grid-column:2/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px;animation:stIn .35s var(--spring) both}.fi-e .w2{grid-column:span 2}.fi-e span{display:block;font-size:11px;color:var(--mute);margin-bottom:4px;white-space:nowrap}.fi-e input{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:12px;color:var(--ink);font:16px Inter,sans-serif;padding:10px 8px}
+#appScreen{overflow-x:clip;overflow-anchor:none}#appScreen>.view.peek{display:block;z-index:1}.view.noan,.view.noan>*{animation:none!important}#appScreen.swiping{position:relative}.swiping .view{will-change:transform}.composer{transition:opacity .18s}.composer.away{opacity:0;pointer-events:none}
 /* v3.2: journal, voice, food setup, food editor, coach history, moderation */
 .jrc{display:flex;align-items:center;gap:14px;width:100%;text-align:left;cursor:pointer;color:var(--ink);font:inherit}.jrc>span{flex:1;min-width:0}.jrc b{display:block;font:700 17px 'Space Grotesk',Sora,sans-serif}.jrc small{color:var(--mute);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jrc .j-orb{flex:none}
 .j-top,.co-top{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:12px}.j-top h2,.co-top h2{margin:0}.co-top>div{display:flex;gap:8px}.j-top .chip,.co-top .chip{cursor:pointer;color:var(--ink);min-height:40px}.j-top .ic,.co-top .ic{width:16px;height:16px}
@@ -1072,6 +1082,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
       <button type="button" class="dbtn" id="dNext" aria-label="Next day"><svg class="ic" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
     <button type="button" class="chip backtoday" id="backToday" hidden>Back to today</button>
+    <div class="card hubc" id="setupCard" hidden></div>
     <div class="ringwrap" id="ringwrap">
       <div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
       <svg class="ring" viewBox="0 0 200 200" aria-hidden="true"><circle class="hole" cx="100" cy="100" r="79"/><circle class="bg" cx="100" cy="100" r="86"/><circle class="fg" id="ringfg" cx="100" cy="100" r="86" stroke-dasharray="540.4" stroke-dashoffset="540.4"/></svg>
@@ -1206,7 +1217,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1797914183"></script>
-<script src="app.js?v=1797914183"></script>
+<script src="config.js?v=1797916357"></script>
+<script src="app.js?v=1797916357"></script>
 </body>
 </html>
