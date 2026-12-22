@@ -360,9 +360,8 @@ const ICONS = {
 };
 const GOALS = ["Build muscle", "Lose fat", "Clear skin", "Fade dark marks", "Fix my sleep", "Fix under-eyes", "Better hair", "Better style", "Whiter teeth", "Better posture", "More confidence"];
 const STEPS = [
-  { ic: "user", sec: "About you", g: "start", t: "First, what should we call you?", s: "Your plan is built only for you.", f: [{ k: "name", type: "text", ph: "First name", req: 1, big: 1 }] },
-  { ic: "user", sec: "About you", g: "start", t: "How old are you?", s: "Wakora is for ages 18 and up.", f: [{ k: "age", type: "number", ph: "Age", req: 1, big: 1 }] },
-  { ic: "body", sec: "About you", g: "body", t: "Tell us about your body.", s: "This is how we work out your food.", f: [{ k: "sex", type: "choice", label: "Sex", o: ["Male", "Female", "Prefer not to say"], wide: 1 }, { k: "height", type: "text", label: "Height", ph: "5'10\"", half: 1, req: 1 }, { k: "weight", type: "number", label: "Weight (lb)", half: 1, req: 1 }] },
+  { ic: "user", sec: "The basics", g: "start", t: "Who are you?", s: "Two quick screens and you're in.", f: [{ k: "name", type: "text", label: "First name", ph: "First name", req: 1 }, { k: "age", type: "number", label: "Age (18 and up)", ph: "Age", req: 1 }] },
+  { ic: "body", sec: "The basics", g: ["start", "body"], t: "Your body.", s: "Helps the coach get your food and training right.", f: [{ k: "sex", type: "choice", label: "Sex", o: ["Male", "Female", "Skip"] }, { k: "height", type: "text", label: "Height", ph: "5'10\"", half: 1, req: 1 }, { k: "weight", type: "number", label: "Weight (lb)", half: 1, req: 1 }] },
   { ic: "target", sec: "Your goals", g: "goals", t: "What do you want to change?", s: "Pick everything that matters to you.", f: [{ k: "goals", type: "multi", o: GOALS, req: 1 }] },
   { ic: "spark", sec: "Your goals", g: "goals", t: "What are you building in your life right now?", s: "School, a business, a skill, getting healthy. One or two lines is enough.", f: [{ k: "life", type: "textarea", ph: "e.g. pass calc and get my first 10 clients" }, { k: "health", type: "multi", label: "Anything health-wise?", o: ["More energy", "Less stress", "Eat cleaner", "Walk more", "Drink less", "Better focus"] }] },
   { ic: "spark", sec: "Money", g: "money", t: "What do you want with money?", s: "Only you see this.", f: [{ k: "money", type: "multi", o: ["Save more", "Pay off debt", "Stop impulse buying", "Start a side hustle", "Grow my income", "Learn how money works"], req: 1 }] },
@@ -385,7 +384,7 @@ const STEPS = [
   { ic: "spark", sec: "Style", g: "skin", t: "Want help with anything else?", s: "Optional extras for your plan.", f: [{ k: "extras", type: "multi", o: ["Teeth", "Scent", "Posture", "Wardrobe", "Looking good on camera"] }, { k: "notes", type: "textarea", label: "Anything else we should know?", ph: "Optional" }] },
 ];
 let ob = { i: 0, a: {} };
-const live = () => STEPS.filter(st => !st.when || st.when(ob.a)).filter(st => st.g === (ob.sec || "start")).map(st => st.f.some(f => typeof f.o === "function") ? Object.assign({}, st, { f: st.f.map(f => typeof f.o === "function" ? Object.assign({}, f, { o: f.o(ob.a) }) : f) }) : st);
+const live = () => STEPS.filter(st => !st.when || st.when(ob.a)).filter(st => [].concat(st.g).includes(ob.sec || "start")).map(st => st.f.some(f => typeof f.o === "function") ? Object.assign({}, st, { f: st.f.map(f => typeof f.o === "function" ? Object.assign({}, f, { o: f.o(ob.a) }) : f) }) : st);
 const isAuto = st => st.f.length === 1 && st.f[0].type === "choice";
 const isOpt = st => !st.f.some(f => f.req) && !isAuto(st);
 function startOnboarding(prev, how, sec) { ob = { i: 0, a: Object.assign({}, prev || {}), sec: sec || "start" }; show("obScreen", how); drawStep(0); }
@@ -395,12 +394,12 @@ function drawStep(dir) {
   $("obBack").style.visibility = ob.i || (P && P.plan) ? "visible" : "hidden";
   $("obSkip").style.visibility = isOpt(st) && ob.i < n - 1 ? "visible" : "hidden";
   $("obFoot").classList.toggle("gone", isAuto(st));
-  $("obNext").querySelector(".bl").textContent = ob.i === n - 1 && ob.sec !== "start" ? "Save" : "Continue";
+  $("obNext").querySelector(".bl").textContent = ob.i === n - 1 ? (ob.sec === "start" ? "Let's go" : "Save") : "Continue";
   let d = 0.5; const nd = () => (d += 0.06).toFixed(2) + "s";
   const fld = f => {
     const lab = f.label ? `<span>${esc(f.label)}</span>` : "";
     if (f.type === "choice" || f.type === "multi") {
-      const short = f.o.every(o => o.length <= 2), cls = short ? "nums" : f.type === "multi" && f.o.length > 4 ? "grid" : "list";
+      const short = f.o.every(o => o.length <= 2), cls = f.k === "sex" ? "three" : short ? "nums" : f.type === "multi" && f.o.length > 4 ? "grid" : "list";
       return `<div class="field" style="animation-delay:${nd()}">${lab}<div class="opts ${cls}" data-k="${f.k}" data-type="${f.type}">${f.o.map(o => { const on = f.type === "multi" ? (a[f.k] || []).includes(o) : a[f.k] === o;
         return `<button type="button" class="opt${on ? " on" : ""}" style="animation-delay:${nd()}" data-v="${esc(o)}" aria-pressed="${on}"><span>${esc(o)}</span><span class="ck"><svg viewBox="0 0 12 12"><path d="M2.5 6.2l2.4 2.4 4.6-4.8"/></svg></span></button>`; }).join("")}</div></div>`; }
     const ent = f.type === "textarea" ? "" : ' enterkeyhint="next"';
@@ -572,7 +571,7 @@ const O = a => "<ol>" + (a || []).map(x => `<li>${esc(x)}</li>`).join("") + "</o
 const ACC = (t, s, b, k) => `<details class="accd"><summary><span><b>${esc(t)}</b><small>${esc(s || "")}</small></span><span class="plus">+</span></summary><div class="body">${k ? edB(k) : ""}${b}</div></details>`;
 function drawPlan() {
   const p = plan(); $("planSum").textContent = p.summary || "";
-  let h = routineHtml(); $("skinCard").hidden = isBlank();
+  let h = routineHtml(); $("skinCard").hidden = !knows("skin");
   if (p.schedule && p.schedule.length) h += ACC("Daily schedule", "Fixed mornings and nights, flexible middle", `<div class="tl">${p.schedule.map(r => `<div class="row${r.flex ? " flex" : ""}"><b>${esc(r.time)}</b><span>${esc(r.text)}</span></div>`).join("")}</div><p class="mute small">Dashed rows move around work and school.</p>`, "schedule");
   if (p.skincare) h += ACC("Skincare", "Morning and night", S("AM", O(p.skincare.am)) + S("PM", O(p.skincare.pm)) + (p.skincare.notes ? `<p class="mute small">${esc(p.skincare.notes)}</p>` : ""), "skincare");
   if (p.workouts && p.workouts.length) h += ACC("Training", ((p.targets || {}).gym_days || 3) + " days a week" + (p.training_style ? " · matched to you" : ""), (p.training_style ? `<p class="small" style="color:var(--acc2)">${esc(p.training_style)}</p>` : "") + p.workouts.map(w => S(w.name + (w.focus ? " · " + w.focus : ""), (w.exercises || []).map(x => `<div class="ex"><b>${esc(x.name)}</b><span>${esc(x.sets)}</span><small>${esc(x.why)}</small>${x.how ? `<span class="how">Form: ${esc(x.how)}</span>` : ""}</div>`).join(""))).join("") + (p.workout_notes ? `<p class="mute small">${esc(p.workout_notes)}</p>` : ""), "workouts");
@@ -585,9 +584,14 @@ function mealOf(id) { const [k, i] = String(id).split("|"); return ((plan().meal
 
 /* ---------- coach ---------- */
 const SUGG = ["What should I eat before the gym?", "How do I sleep better?", "Check my routine", "How do I fix my posture?"];
-function bubble(role, text) { return `<div class="msg ${role === "user" ? "u" : "a"}">${esc(text)}</div>`; }
+/* a coach message can carry routine items on its last line: ROUTINE: [...]. They show as buttons, never as text */
+const splitMsg = c => { const m = String(c || "").match(/^([\s\S]*?)\n?ROUTINE:\s*(\[[\s\S]*\])\s*$/); return m ? [m[1].trim(), m[2]] : [String(c || ""), ""]; };
+function chatAdds(c) { try { return JSON.parse(splitMsg(c)[1] || "[]").filter(x => x && x.text).map(x => ({ text: String(x.text).slice(0, 80), group: GROUPS.includes(x.group) ? x.group : "Day", note: String(x.note || "").slice(0, 240) })); } catch (e) { return []; } }
+const inRoutine = t => habits().some(h => h.text.toLowerCase() === t.toLowerCase());
+function bubble(role, text, i) { if (role === "user") return `<div class="msg u">${esc(text)}</div>`; const l = chatAdds(text);
+  return `<div class="msg a">${esc(splitMsg(text)[0])}</div>` + (l.length ? `<div class="cadds">${l.map((x, k) => { const on = inRoutine(x.text); return `<button type="button" class="cadd${on ? " in" : ""}" data-cadd="${k}" data-ci="${i}"><span><b>${esc(x.text)}</b><small>${esc(x.group)}${x.note ? " · " + esc(x.note) : ""}</small></span><em>${on ? "Added" : "Add"}</em></button>`; }).join("")}</div>` : ""); }
 function drawThread() { const t = $("thread");
-  t.innerHTML = CH.length ? CH.map(m => bubble(m.role, m.content)).join("") : `<div class="card"><b>Ask me anything about your plan.</b><p class="mute small">I know your goals, schedule and routine.</p><div class="sugg">${SUGG.map(s => `<button type="button">${esc(s)}</button>`).join("")}</div></div>`; }
+  t.innerHTML = CH.length ? CH.map((m, i) => bubble(m.role, m.content, i)).join("") : `<div class="card"><b>Ask me anything about your plan.</b><p class="mute small">I know your goals, schedule and routine.</p><div class="sugg">${[habits().length ? "Help me add to my routine" : "Help me build my routine", ...SUGG].map(s => `<button type="button">${esc(s)}</button>`).join("")}</div></div>`; }
 $("thread").addEventListener("click", e => { const b = e.target.closest(".sugg button"); if (b) { $("chatIn").value = b.textContent; sendChat(); } });
 const ci = $("chatIn"); ci.addEventListener("input", () => { ci.style.height = "auto"; ci.style.height = Math.min(120, ci.scrollHeight) + "px"; });
 ci.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !/iPhone|iPad|Android/.test(navigator.userAgent)) { e.preventDefault(); sendChat(); } });
@@ -596,7 +600,7 @@ let sending = false;
 async function sendChat() { const msg = ci.value.trim(); if (!msg || sending) return; sending = true; $("sendBtn").disabled = true;
   const at = curT; if (!CH.length) $("thread").innerHTML = ""; CH.push({ role: "user", content: msg }); ci.value = ""; ci.style.height = "auto";
   $("thread").insertAdjacentHTML("beforeend", bubble("user", msg) + `<div class="msg a" id="typing"><span class="typing"><i></i><i></i><i></i></span></div>`); window.scrollTo(0, document.body.scrollHeight);
-  try { const r = await ai("coach", { message: msg, thread: at }); if (r.thread) { curT = r.thread; const o = THR.find(t => t.id === r.thread); THR = [{ id: r.thread, title: o ? o.title : r.title || msg.slice(0, 60), updated_at: new Date().toISOString() }, ...THR.filter(t => t.id !== r.thread)]; } CH.push({ role: "assistant", content: r.reply }); $("typing").outerHTML = bubble("assistant", r.reply); }
+  try { const r = await ai("coach", { message: msg, thread: at }); if (r.thread) { curT = r.thread; const o = THR.find(t => t.id === r.thread); THR = [{ id: r.thread, title: o ? o.title : r.title || msg.slice(0, 60), updated_at: new Date().toISOString() }, ...THR.filter(t => t.id !== r.thread)]; } CH.push({ role: "assistant", content: r.reply }); $("typing").outerHTML = bubble("assistant", r.reply, CH.length - 1); if (r.facts && learnFacts(r.facts).length) { drawPlan(); drawNow(); drawFood(); } }
   catch (e) { $("typing").remove(); CH.pop(); toast(e.message, 1); ci.value = msg; }
   cache(); sending = false; $("sendBtn").disabled = false; window.scrollTo(0, document.body.scrollHeight); }
 
@@ -813,7 +817,7 @@ function starterHabits(a) { a = a || {}; const g = a.goals || [], sk = a.skin ||
 function keepOnRebuild(old) { const k = {}; if (old && Array.isArray(old.skin_scans) && old.skin_scans.length) k.skin_scans = old.skin_scans; if (old && old.name) k.name = old.name; return k; }
 function saveProfile() { cache(); return sb.from("profiles").upsert({ id: U.id, name: P.name, answers: P.answers || {}, plan: P.plan, updated_at: new Date().toISOString() }).then(r => { if (r.error) toast("Couldn't sync. Check your connection.", 1); }); }
 document.addEventListener("click", e => {
-  if (e.target.closest("#elBuild")) { if (isBlank()) goTab("plan"); else openHub(); }
+  if (e.target.closest("#elBuild")) { openHub(); }
   if (e.target.closest("#elOwn")) openHabit(null, "Morning");
 });
 
@@ -1166,7 +1170,7 @@ function flog(k) { const r = D[k] = D[k] || {}; if (!Array.isArray(r.log)) r.log
   return r.log; }
 function entryOf(x, src, ref) { const cal = +x.cal || 0, p = +x.protein || 0, f = x.fat != null ? +x.fat : Math.round(cal * 0.3 / 9), c = x.carbs != null ? +x.carbs : Math.max(0, Math.round((cal - p * 4 - f * 9) / 4));
   return { id: "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: x.name, cal, p, c, f, src, ref: ref || null, t: Date.now() }; }
-function macroT() { const t = plan().targets || {}; if (isMinor(P && P.answers) || (isBlank() && !+t.calories)) return null; const cal = +t.calories || 2400, p = +t.protein_g || 130, f = +t.fat_g || Math.round(cal * 0.28 / 9), c = +t.carbs_g || Math.max(0, Math.round((cal - p * 4 - f * 9) / 4)); return { cal, p, c, f }; }
+function macroT() { const t = plan().targets || {}; if (isMinor(P && P.answers) || (!+t.calories && !knows("food"))) return null; const cal = +t.calories || 2400, p = +t.protein_g || 130, f = +t.fat_g || Math.round(cal * 0.28 / 9), c = +t.carbs_g || Math.max(0, Math.round((cal - p * 4 - f * 9) / 4)); return { cal, p, c, f }; }
 const sums = k => flog(k).reduce((a, e) => ({ cal: a.cal + (+e.cal || 0), p: a.p + (+e.p || 0), c: a.c + (+e.c || 0), f: a.f + (+e.f || 0) }), { cal: 0, p: 0, c: 0, f: 0 });
 function logFood(k, e) { flog(k).push(e); saveDay(k); drawFood(); haptic("ok"); }
 function drawFood() { const k = sel, s = sums(k), T = macroT();
@@ -1859,26 +1863,38 @@ const SECS = [["body", "Your stats", "Height, weight", 1, "body"], ["goals", "Yo
 const BLANK = () => ({ blank: true, summary: "", targets: {}, habits: [], schedule: [], meals: {}, sections: [], workouts: [], shopping: [], timeline: [] });
 const isBlank = () => !!(P && P.plan && P.plan.blank);
 /* accounts from before v3.3 answered everything in one go, except money */
+/* has this person told us about this part? Nothing gets assumed for them until they have */
+const knows = k => doneSecs().includes(k);
 const doneSecs = () => { const a = (P && P.answers) || {}; return Array.isArray(a.done) ? a.done : P && P.plan && !isBlank() ? SECS.map(s => s[0]).filter(s => s !== "money") : []; };
-function hubRows() { const d = doneSecs(); return SECS.map(([k, n, s, req, ic]) => `<button type="button" class="hubr${d.includes(k) ? " ok" : ""}" data-sec="${k}"><span class="hi"><svg viewBox="0 0 24 24">${d.includes(k) ? '<path d="M5 13l4.5 4.500L19 7"/>' : ICONS[ic] || ICONS.spark}</svg></span><span><b>${n}</b><small>${s}</small></span><em>${d.includes(k) ? "Edit" : req ? "Set up" : "Optional"}</em></button>`).join(""); }
-function hubHtml() { const d = doneSecs(), req = SECS.filter(s => s[3]), n = req.filter(s => d.includes(s[0])).length, ready = n === req.length;
-  return `<div class="kicker">${ready ? "Ready when you are" : n + " of " + req.length + " done"}</div><h3>${ready ? "Now build your routine" : "Your routine starts with you"}</h3><p class="mute small">${ready ? "Your coach uses what you told us. You can change anything after." : "Nothing here is pre-made. Tell us about you, a minute each, and your coach builds it around your life."}</p><div class="hubbar"><i style="width:${n / req.length * 100}%"></i></div><div class="hub">${hubRows()}</div><button class="btn acc big" type="button" id="hubGo"${ready ? "" : " disabled"}>Build my routine</button><button class="btn text" type="button" id="elOwn">I'll write my own</button>`; }
-function drawSetup() { const b = isBlank(), el = $("setupCard"); $("v-today").classList.toggle("fresh", b && !habits().length); el.hidden = !b || !!habits().length; if (!el.hidden) el.innerHTML = hubHtml(); }
+function hubRows() { const d = doneSecs(); return SECS.map(([k, n, s, req, ic]) => `<button type="button" class="hubr${d.includes(k) ? " ok" : ""}" data-sec="${k}"><span class="hi"><svg viewBox="0 0 24 24">${d.includes(k) ? '<path d="M5 13l4.5 4.500L19 7"/>' : ICONS[ic] || ICONS.spark}</svg></span><span><b>${n}</b><small>${s}</small></span><em>${d.includes(k) ? "Edit" : "Add"}</em></button>`).join(""); }
+const secList = () => SECS.filter(x => x[0] !== "body" && !knows(x[0]));
+function hubHtml() { return `<div class="kicker">Your routine</div><h3>It's empty, on purpose.</h3><p class="mute small">Talk to the coach. It asks a few questions about your life, then you pick what goes in.</p><button class="btn acc big" type="button" data-coachb>Build it with the coach</button><button class="btn text" type="button" id="elOwn">I'll write my own</button><p class="set-lbl" style="margin-top:14px">Or start with one thing</p><div class="hub">${secList().map(([k, n, x, q, ic]) => `<button type="button" class="hubr" data-sec="${k}"><span class="hi"><svg viewBox="0 0 24 24">${ICONS[ic] || ICONS.spark}</svg></span><span><b>${n}</b><small>${x}</small></span><em>Add</em></button>`).join("")}</div>`; }
+/* once something's in there: a small nudge to keep going, until they close it */
+function growHtml() { const l = secList(); return `<div class="grow-h"><b>Keep building your routine</b><button type="button" class="cl-del" id="growX" aria-label="Hide">${IC.x}</button></div><div class="hscroll rt-miss"><button type="button" class="chip on" data-coachb>Ask the coach</button>${l.map(x => `<button type="button" class="chip" data-sec="${x[0]}">+ ${x[1]}</button>`).join("")}</div>`; }
+const growOff = () => { try { return localStorage.getItem("gu_grow") === (U && U.id); } catch (e) { return false; } };
+function drawSetup() { const el = $("setupCard"), n = habits().length, own = Array.isArray(((P && P.answers) || {}).done); $("v-today").classList.toggle("fresh", !n && own); const grow = n && own && secList().length && !growOff(); el.hidden = !(own && !n) && !grow; el.classList.toggle("grow", !!grow); if (!el.hidden) el.innerHTML = grow ? growHtml() : hubHtml(); }
 function openHub() { haptic(); openSheet(`<h3 style="margin-top:0">About you</h3><p class="mute small">Change any part. Your routine picks up the difference, and your own edits stay.</p><div class="hub">${hubRows()}</div><button class="btn ghost" type="button" id="hubAll">Rebuild my whole routine with AI</button>`, null, 1); }
 function startSec(k) { startOnboarding(P && P.answers, 1, k); }
-function finishSec() { const s = ob.sec, a = Object.assign({}, ob.a); a.done = [...new Set([...doneSecs(), s])].filter(x => x !== "start"); if (s === "food") delete a._; P = Object.assign({}, P, { id: U.id, name: a.name, answers: a });
-  if (!P.plan) P.plan = BLANK(); let msg = "Saved"; if (!isBlank()) msg = mergeSec(s) || msg; saveProfile(); show("appScreen", s === "start" ? "up" : -1); drawAll(); settle(); haptic("ok");
-  if (s !== "start") { const left = SECS.filter(x => x[3] && !a.done.includes(x[0])).length; toast(isBlank() ? (left ? left + " to go" : "That's everything. Build your routine.") : msg); } }
+function finishSec() { const s = ob.sec, a = Object.assign({}, ob.a); a.done = [...new Set([...doneSecs(), s === "start" ? "body" : s])]; if (s === "food") delete a._; P = Object.assign({}, P, { id: U.id, name: a.name, answers: a });
+  if (!P.plan) P.plan = BLANK(); let msg = "Saved"; if (s !== "start") msg = mergeSec(s) || msg; saveProfile(); show("appScreen", s === "start" ? "up" : -1); if (s === "start") setTab("today"); drawAll(); settle(); haptic("ok"); if (s !== "start") toast(msg); }
+/* the coach picked something up in the chat: keep it so nobody has to answer it twice */
+const NEEDS = { goals: ["goals"], sleep: ["wake", "bed"], training: ["train_where"], food: ["diet_goal"], money: ["money"], skin: ["skin_type"], habits: ["habits"] };
+function learnFacts(f) { if (!f || typeof f !== "object") return []; const a = Object.assign({}, P.answers), hit = new Set();
+  STEPS.forEach(st => st.f.forEach(x => { let v = f[x.k]; if (v == null || st.g === "start" || /name|age/.test(x.k) && x.k !== "wake") return; const o = typeof x.o === "function" ? x.o(a) : x.o;
+    if (x.type === "multi") { v = [].concat(v).filter(y => o.includes(y)); if (!v.length) return; v = [...new Set([...(a[x.k] || []), ...v])]; } else if (x.type === "choice") { v = String(v); if (!o.includes(v)) return; } else if (x.type === "time") { v = to24(String(v)); if (!/^\d\d:\d\d$/.test(v || "")) return; } else { v = String(v).trim().slice(0, 300); if (!v) return; if (x.k === "avoid" && a.avoid && !a.avoid.toLowerCase().includes(v.toLowerCase())) v = a.avoid + ", " + v; }
+    if (JSON.stringify(a[x.k]) !== JSON.stringify(v)) { a[x.k] = v; hit.add([].concat(st.g).pop()); } }));
+  if (!hit.size) return []; const before = doneSecs(); a.done = [...new Set([...before, ...[...hit].filter(k => (NEEDS[k] || []).every(n => Array.isArray(a[n]) ? a[n].length : a[n]))])]; P = Object.assign({}, P, { answers: a }); [...hit].filter(k => a.done.includes(k)).forEach(k => mergeSec(k, 1)); saveProfile(); return [...hit]; }
 /* a section changed after the routine exists: update just that part, never touch what they edited */
-function mergeSec(s) { const a = P.answers, t = tailorTargets(a), p = P.plan = Object.assign({}, P.plan), T0 = Object.assign({}, p.targets), have = new Set(habits().map(h => h.id)), IDS = { sleep: ["wake", "phone", "bed"], training: ["train", "walk"], food: ["protein", "meals"], money: ["spend", "hustle", "save", "learn"], skin: ["am", "pm", "eyes", "teeth", "posture"], habits: ["caf", "soda", "nic", "snack"], goals: ["life"], body: [] }[s] || [];
-  if (/body|food|training/.test(s) && !isMinor(a)) ["calories", "protein_g", "fat_g", "carbs_g"].forEach(k => T0[k] = t[k]); if (s === "body" || s === "food") p.meals = tailorMeals(a, t); if (s === "sleep") { T0.wake = a.wake || T0.wake; T0.bed = a.bed || T0.bed; if (a.wake) a.alarm = a.wake; if (a.bed) a.bedtime = a.bed; } if (s === "training") { T0.gym_days = t.gym_days; const w = tailorWorkouts(a); p.workouts = w.list; p.training_style = w.style; p.workout_notes = w.notes; } if (s === "skin" && !p.skincare) p.skincare = tailorSkin(a); p.targets = T0;
+function mergeSec(s, quiet) { const a = P.answers, t = tailorTargets(a), p = P.plan = Object.assign({}, P.plan), fed = knows("food"), T0 = Object.assign({}, p.targets), have = new Set(habits().map(h => h.id)), IDS = { sleep: ["wake", "phone", "bed"], training: ["train", "walk"], food: ["protein", "meals"], money: ["spend", "hustle", "save", "learn"], skin: ["am", "pm", "eyes", "teeth", "posture"], habits: ["caf", "soda", "nic", "snack"], goals: ["life"], body: [] }[s] || [];
+  delete p.blank; if (fed && /body|food|training/.test(s) && !isMinor(a)) ["calories", "protein_g", "fat_g", "carbs_g"].forEach(k => T0[k] = t[k]); if (fed && (s === "body" || s === "food")) p.meals = tailorMeals(a, t); if (s === "sleep") { T0.wake = a.wake || T0.wake; T0.bed = a.bed || T0.bed; if (a.wake) a.alarm = a.wake; if (a.bed) a.bedtime = a.bed; } if (s === "training") { T0.gym_days = t.gym_days; const w = tailorWorkouts(a); p.workouts = w.list; p.training_style = w.style; p.workout_notes = w.notes; } if (s === "skin" && !p.skincare) p.skincare = tailorSkin(a); p.targets = T0;
+  if (quiet) return ""; // the coach suggests its own items instead
   const add = starterHabits(a).filter(h => IDS.includes(h.id) && !have.has(h.id)); p.habits = [...habits(), ...add].sort((x, y) => GROUPS.indexOf(x.group) - GROUPS.indexOf(y.group)); return add.length ? `Added ${add.length} thing${add.length > 1 ? "s" : ""} to your routine` : "Routine updated"; }
 /* only cover the parts they set up */
 function limitPlan(p, a) { if (!Array.isArray(a.done)) return p; const has = k => a.done.includes(k); if (!has("skin")) { delete p.skincare; p.shopping = (p.shopping || []).filter(x => !/cleanser|sunscreen|spf|serum|moistur|cream|acid/i.test(x.item)); p.sections = (p.sections || []).filter(x => !/skin|eye|hair|groom|teeth|scent|wardrobe/i.test(x.title)); p.habits = (p.habits || []).filter(h => !/skincare|spf|eye cream|serum/i.test(h.text)); } if (a.train_where === "Not training yet") p.workouts = p.workouts || []; return p; }
 
 /* ---------- routine tab: see it, edit it, ask the coach ---------- */
 const PEN = IC.pen, edB = k => `<button type="button" class="chip edb" data-ed="${k}">${PEN}Edit</button>`;
-function routineHtml() { const hs = habits(), p = plan(); if (isBlank() && !hs.length) return `<div class="card hubc">${hubHtml()}</div>`;
+function routineHtml() { const hs = habits(), p = plan(); if (!hs.length && Array.isArray(((P && P.answers) || {}).done)) return `<div class="card hubc">${hubHtml()}</div>`;
   const miss = SECS.filter(s => !doneSecs().includes(s[0]));
   return `<div class="card rt"><button type="button" class="rt-n" id="rtName"><h3>${esc(p.name || "My routine")}</h3>${PEN}</button>${GROUPS.map(g => { const l = hs.filter(h => (GROUPS.includes(h.group) ? h.group : "Day") === g); return `<div class="grp"><span>${g}</span><button type="button" class="linkbtn" data-hadd="${g}">+ Add</button></div>${l.map(h => `<button type="button" class="rtr" data-hed="${esc(h.id)}"><span><b>${esc(h.text)}</b>${h.note ? `<small>${esc(h.note)}</small>` : ""}</span>${chev}</button>`).join("") || `<p class="mute small" style="margin:4px 0 8px">Nothing yet</p>`}`; }).join("")}
     <button class="btn acc" type="button" id="rtIdeas" style="margin-top:14px">Ask the coach for ideas</button></div>${miss.length ? `<div class="hscroll rt-miss">${miss.map(s => `<button type="button" class="chip" data-sec="${s[0]}">+ ${s[1]}</button>`).join("")}</div>` : ""}`; }
@@ -1913,7 +1929,9 @@ function saveEd() { const p = plan(), k = ED;
   closeSheet(); haptic("ok"); toast("Saved"); }
 document.addEventListener("click", async e => { const T = e.target;
   const sc = T.closest("[data-sec]"); if (sc) { haptic(); closeSheet(); startSec(sc.dataset.sec); return; }
-  if (T.closest("#hubGo")) { haptic("ok"); ob = { i: 0, a: Object.assign({}, P.answers), sec: null }; buildPlan(); return; }
+  if (T.closest("[data-coachb]")) { haptic(); closeSheet(); goTab("coach"); newChat(); $("chatIn").value = habits().length ? "Help me add to my routine" : "Help me build my routine"; sendChat(); return; }
+  if (T.closest("#growX")) { haptic(); try { localStorage.setItem("gu_grow", U.id); } catch (er) {} drawSetup(); return; }
+  const ca = T.closest("[data-cadd]"); if (ca) { const x = chatAdds(CH[+ca.dataset.ci] && CH[+ca.dataset.ci].content)[+ca.dataset.cadd]; if (!x || inRoutine(x.text)) return; haptic("ok"); redoRoutine(byGroup([...habits(), { id: "c" + Date.now().toString(36) + ca.dataset.cadd, group: x.group, text: x.text, note: x.note }])); ca.classList.add("in"); ca.querySelector("em").textContent = "Added"; return; }
   const ha = T.closest("#hubAll"); if (ha) { if (!ha.dataset.sure) { ha.dataset.sure = 1; ha.textContent = "This replaces your edits. Tap again."; haptic("err"); return; } closeSheet(); ob = { i: 0, a: Object.assign({}, P.answers, { done: doneSecs() }), sec: null }; buildPlan(); return; }
   if (T.closest("#rtName")) { haptic(); openSheet(`<h3 style="margin-top:0">Name your routine</h3><label class="field"><input id="rnI" maxlength="40" value="${esc(plan().name || "My routine")}"></label><button class="btn acc big" type="button" id="rnOk">Save</button>`); }
   if (T.closest("#rnOk")) { setPlan({ name: $("rnI").value.trim() || "My routine" }); closeSheet(); haptic("ok"); }
@@ -2226,7 +2244,7 @@ async function demoAI(action, p) { const db = store.get("gu_demo_db", {}); db.ve
   if (action === "mealplan") return { meals: tailorMeals(p.answers, p.targets) };
   if (action === "voice") return { text: $("frSay") && document.body.classList.contains("sheet-on") ? "I left half the rice, didn't touch the beans, and I had a Coke with it." : "Okay so today was actually pretty good. I got up on the first alarm, which never happens, and I got my lift in before class. I was tired as hell by the end but I still did it." };
   if (action === "journal") return p.mode === "week" ? { week: { headline: "You kept showing up", summary: "Most of what you wrote was about getting up on time and training even when you were tired. That's the pattern worth keeping.", wins: ["Up on the first alarm", "Trained before class"], patterns: ["You feel best on days you train early"], question: "What makes the early days easier?", focus: "Set clothes out the night before", care: "" } } : p.mode === "tidy" ? { title: "First alarm", body: p.text } : { reply: "Getting up on the first alarm and still lifting while tired is a real win. Sounds like you surprised yourself a bit.", question: "What was different about this morning?", care: "" };
-  if (action === "coach") { const th = p.thread || "t" + Date.now(), reply = "Demo reply: keep your wake time fixed, even on weekends. That one change fixes most sleep problems."; if (!p.thread) sb._db.chat_threads.push({ id: th, title: p.message.slice(0, 60), updated_at: new Date().toISOString() }); sb._db.chat.push({ id: Date.now(), role: "user", content: p.message, thread_id: th }, { id: Date.now() + 1, role: "assistant", content: reply, thread_id: th }); sb._save(); return { reply, thread: th, title: p.message.slice(0, 60) }; }
+  if (action === "coach") { const th = p.thread || "t" + Date.now(), q = sb._db.chat.filter(x => x.thread_id === th && x.role === "user").length, bld = /build my routine/i.test(p.message) || q > 0, reply = bld ? (q ? 'Good. Start small with these two.\nROUTINE: [{"text":"Up at 7, no snooze","group":"Morning","note":"Phone across the room"},{"text":"Lift 3 days this week","group":"Day","note":"Mon, Wed, Fri after class"}]' : "Let's do it. What's the one thing you most want to change right now?") : "Demo reply: keep your wake time fixed, even on weekends. That one change fixes most sleep problems.", facts = bld && q ? { goals: ["Build muscle"], train_where: "Gym", train_days: "3" } : null; if (!p.thread) sb._db.chat_threads.push({ id: th, title: p.message.slice(0, 60), updated_at: new Date().toISOString() }); sb._db.chat.push({ id: Date.now(), role: "user", content: p.message, thread_id: th }, { id: Date.now() + 1, role: "assistant", content: reply, thread_id: th }); sb._save(); return { reply, facts, thread: th, title: p.message.slice(0, 60) }; }
   if (action === "checkin") return { checkin: { id: "c" + Date.now(), day: today, lb: p.lb, feedback: "Demo feedback: weight is moving the right way. This week: hit protein 6 of 7 days, lights out by 10, and keep SPF daily." } };
 }
 

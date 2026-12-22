@@ -69,3 +69,4 @@
 - Tabs: `goTab(v)` slides, finger swipe uses the same `swPrep/swMove/swEnd`. The URL hash is replaced, never pushed. #appScreen must be position:relative while swiping or the page widens.
 
 - v3.4: AI runs on Claude Haiku 5.5 (secret ANTHROPIC_API_KEY). Every call is logged with its cost in ai_costs (supabase/ai_costs.sql); Founder panel > AI cost reads ai_spend(). Whole-app cap of $1 a day (secret AI_DAY_CAP). App is 18+. Voice typing is hidden until Google is set up with billing: set secret USE_GOOGLE=yes and VOICE_ON=true in app.js; food photos then go to Google too.
+- v3.5: onboarding is 2 screens (name+age, body). Everyone starts with an EMPTY routine; never show defaults (use knows("food") etc.). Each section adds its own items when answered; the coach can build it by asking questions: its reply ends with ROUTINE: [...] (Add buttons, kept in the saved message) and FACTS: {...} (saved to answers by learnFacts).
