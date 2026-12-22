@@ -67,3 +67,5 @@
 - Routine items: {id, group, text, note}. Edited on Plan > Routine (`openHabit`), other plan parts via `openEd(kind)`. AI action `routine` (mode tip | ideas).
 - Food: typed items go through `foodfix` with an empty list; each item in the editor has editable numbers (`openItem`).
 - Tabs: `goTab(v)` slides, finger swipe uses the same `swPrep/swMove/swEnd`. The URL hash is replaced, never pushed. #appScreen must be position:relative while swiping or the page widens.
+
+- v3.4: AI runs on Claude Haiku 5.5 (secret ANTHROPIC_API_KEY). Every call is logged with its cost in ai_costs (supabase/ai_costs.sql); Founder panel > AI cost reads ai_spend(). Whole-app cap of $1 a day (secret AI_DAY_CAP). App is 18+. Voice typing is hidden until Google is set up with billing: set secret USE_GOOGLE=yes and VOICE_ON=true in app.js; food photos then go to Google too.

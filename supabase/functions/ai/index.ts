@@ -1,5 +1,5 @@
 // Glow Up AI function (Supabase Edge Function named "ai").
-// Actions: plan, scan, coach, checkin, sleep, business, skin, meals, mealplan, food, foodfix, voice, journal. Needs GEMINI_API_KEY (or ANTHROPIC_API_KEY).
+// Actions: plan, scan, coach, checkin, sleep, business, skin, meals, mealplan, food, foodfix, voice, journal. Runs on Claude (ANTHROPIC_API_KEY). USE_GOOGLE=yes sends food photos and voice to Google (paid key only).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const CORS = {
@@ -7,9 +7,10 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const LIMITS: Record<string, number> = { plan: 3, scan: 10, coach: 40, checkin: 3, sleep: 15, business: 8, skin: 6, meals: 15, food: 25, foodfix: 80, routine: 25, mealplan: 5, voice: 60, journal: 10 }; // per user per day
-const SMART = "claude-sonnet-5-5"; // plan, scan, check-in
-const FAST = "claude-haiku-5-5";   // coach chat
+const LIMITS: Record<string, number> = { plan: 3, scan: 6, coach: 30, checkin: 2, sleep: 5, business: 4, skin: 3, meals: 8, food: 12, foodfix: 40, routine: 15, mealplan: 3, voice: 30, journal: 10 }; // per user per day
+const DAY_CAP = Number(Deno.env.get("AI_DAY_CAP") ?? "1"); // dollars a day for the whole app, so one bad day can't drain the credit
+const SMART = "claude-haiku-5-5|medium"; // thinks a bit: plan, photos, check-in
+const FAST = "claude-haiku-5-5|low";    // quick: coach chat, typed food
 
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -23,7 +24,9 @@ Safety rules, always:
 - Never rate or rank someone's face or body. Talk only about changes they can make.
 - If they mention disordered eating, self-harm, or feeling hopeless: give no numbers or plans, respond with care, and encourage them to talk to someone they trust or a professional (in the US they can call or text 988).`;
 
-// Works with Gemini (free tier) or Claude: whichever key is set. Gemini wins if both are set.
+// Claude runs everything. Google only gets food photos and voice, and only once USE_GOOGLE=yes (needs billing on: the free plan lets Google read what users send).
+const CLAUDE_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
+const GOOGLE_ON = Deno.env.get("USE_GOOGLE") === "yes";
 const GEMINI_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-flash-latest";
 type Part = { type: string; text?: string; source?: { media_type: string; data: string } };
@@ -50,8 +53,11 @@ async function geminiModels(): Promise<string[]> {
   }
   return MODELS.filter((m) => !DEAD.has(m));
 }
-async function claude(model: string, system: string, messages: Msg[], max = 1500, asJson = false): Promise<string> {
-  if (GEMINI_KEY) {
+type Call = { model: string; tin: number; tout: number; usd: number; ms: number };
+type Log = (c: Call) => Promise<void>;
+async function askAI(log: Log, google: boolean, model: string, system: string, messages: Msg[], max = 1500, asJson = false): Promise<string> {
+  const t0 = Date.now();
+  if (google && GOOGLE_ON && GEMINI_KEY) {
     const contents = messages.map((m) => ({
       role: m.role === "assistant" ? "model" : "user",
       parts: (typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content).map((p) =>
@@ -75,6 +81,8 @@ async function claude(model: string, system: string, messages: Msg[], max = 1500
         const j = await r.json().catch(() => ({}));
         if (r.ok) {
           const text = (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
+          const u = j.usageMetadata ?? {}, tin = u.promptTokenCount ?? 0, tout = (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0), lite2 = /lite/.test(mdl);
+          await log({ model: mdl, tin, tout, usd: (tin * (lite2 ? 0.3 : 1.5) + tout * (lite2 ? 2.5 : 7.5)) / 1e6, ms: Date.now() - t0 });
           if (text) return text;
           console.error("gemini", mdl, "empty reply"); continue;
         }
@@ -90,19 +98,39 @@ async function claude(model: string, system: string, messages: Msg[], max = 1500
     if (!models.length) REST.clear(); // everything was resting: let the retry try them again
     throw new Error("BUSY");
   }
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "",
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ model, max_tokens: max, system, messages: messages.map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : m.content.map((p) => p.type === "image" ? { type: "image", source: { type: "base64", ...p.source } } : p) })) }),
-  });
-  const j = await r.json();
-  if (!r.ok) throw new Error(j?.error?.message ?? "The AI service had an error");
-  return (j.content ?? []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("");
+  const [id, effort] = model.split("|");
+  const long = max > 4000; // whole plans: skip the thinking so it finishes before the server's time limit
+  const stop = t0 + 140_000;
+  for (let attempt = 0; ; attempt++) {
+    let r: Response;
+    try {
+      r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST", signal: AbortSignal.timeout(Math.max(1000, long ? stop - Date.now() : Math.min(45_000, stop - Date.now()))),
+        headers: { "x-api-key": CLAUDE_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body: JSON.stringify({
+          model: id, max_tokens: long ? max * 2 : max * 2 + 2000, // room for thinking, which counts toward the limit
+          thinking: { type: long ? "disabled" : "adaptive" }, output_config: { effort }, system,
+          messages: messages.map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : m.content.map((p) => p.type === "image" ? { type: "image", source: { type: "base64", ...p.source } } : p) })),
+        }),
+      });
+    } catch (e) { console.error("claude", "too slow or unreachable", e instanceof Error ? e.name : ""); if (attempt < 1 && !long) continue; throw new Error("BUSY"); }
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) {
+      const u = j.usage ?? {}, tin = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), tout = u.output_tokens ?? 0;
+      await log({ model: id, tin, tout, usd: (tin * 0.1 + tout * 0.5) / 1e6, ms: Date.now() - t0 }); // Haiku 5.5: $0.10 in, $0.50 out per million
+      const text = (j.content ?? []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("");
+      if (text) return text;
+      console.error("claude", "empty reply", j.stop_reason); throw new Error("BUSY");
+    }
+    const why = String(j?.error?.message ?? "");
+    console.error("claude", r.status, why.slice(0, 160));
+    if ((r.status === 429 || r.status >= 500) && attempt < 2) { await new Promise((res) => setTimeout(res, 1200 * (attempt + 1))); continue; }
+    if (r.status === 429 || r.status >= 500) throw new Error("BUSY");
+    if (r.status === 401 || r.status === 403 || /credit|billing/i.test(why)) throw new Error("OFF");
+    throw new Error("The AI couldn't handle that one. Try again.");
+  }
 }
+let lastDiag = 0;
 const parseJSON = (t: string) => { const m = t.match(/\{[\s\S]*\}/); return JSON.parse(m ? m[0] : t); };
 const snd = (b64: string, type = "audio/wav"): Part => ({ type: "image", source: { media_type: type, data: b64 } }); // Gemini takes audio the same way as images
 const ITEM = `{"name":"","amount":"e.g. 1 cup or 6 oz","grams":0,"cal":0,"protein":0,"carbs":0,"fat":0}`;
@@ -136,24 +164,34 @@ Deno.serve(async (req) => {
     }
     const admin = createClient(url, secret, { auth: { persistSession: false } });
     const body = await req.json();
+    let who: string | null = null;
+    const spent: Call[] = [];
+    const log = async (c: Call) => { spent.push(c); try { const { error } = await admin.from("ai_costs").insert({ user_id: who, kind: String(body.action ?? "?").slice(0, 20), ...c }); if (error) console.error("cost log", error.message); } catch { /* never block an answer over bookkeeping */ } };
+    const claude = (m: string, sys: string, ms: Msg[], max?: number, js?: boolean) => askAI(log, body.action === "food" || body.action === "voice", m, sys, ms, max, js);
     if (body.action === "diag") { // temporary self-check: no secrets in the reply, only what works
-      const out: Record<string, unknown> = { secret: secret ? secret.slice(0, 7) + "…" : "missing", gemini: !!GEMINI_KEY, model: GEMINI_MODEL };
+      const out: Record<string, unknown> = { secret: secret ? secret.slice(0, 7) + "…" : "missing", claude: !!CLAUDE_KEY, google: GOOGLE_ON };
       try { const { error } = await admin.from("ai_usage").select("count").limit(1); out.db = error ? error.message : "ok"; } catch (e) { out.db = String(e); }
       try { const { error } = await admin.auth.getUser("bad.token.x"); out.auth = error ? error.message : "ok"; } catch (e) { out.auth = String(e); }
-      if (body.models) out.models = await geminiModels();
-      if (body.ai) try { out.ai = (await claude(FAST, "Reply with the word OK.", [{ role: "user", content: "ping" }], 20)).slice(0, 30); } catch (e) { out.ai = "ERR " + (e instanceof Error ? e.message : String(e)); }
+      if (body.ai && Date.now() - lastDiag > 20_000) { // no login needed here, so keep it tiny and rare
+        lastDiag = Date.now();
+        try { out.ai = (await claude(FAST, `Estimate the food. Reply as JSON only: {"items":[${ITEM}]}`, [{ role: "user", content: "2 eggs and a slice of buttered toast" }], 500, true)).slice(0, 600); } catch (e) { out.ai = "ERR " + (e instanceof Error ? e.message : String(e)); }
+        out.spent = spent; const { error } = await admin.rpc("ai_today"); out.costs = error ? error.message : "ok";
+      }
       return json(out);
     }
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: { user }, error: uerr } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null }, error: null };
     if (!user) { console.error("auth failed", uerr?.message ?? "no token"); return json({ error: "Please sign in again." }, 401); }
 
+    who = user.id;
     const kind = String(body.action ?? "");
     if (!LIMITS[kind]) return json({ error: "Unknown action" }, 400);
 
     const today = new Date().toISOString().slice(0, 10);
     const { data: used } = await admin.from("ai_usage").select("count").eq("user_id", user.id).eq("day", today).eq("kind", kind).maybeSingle();
     const n = used?.count ?? 0;
+    const { data: td } = await admin.rpc("ai_today");
+    if (Number(td ?? 0) >= DAY_CAP) return json({ error: "The AI is resting for today. It's back tomorrow, and everything else still works." }, 429);
     if (n >= LIMITS[kind]) return json({ error: "You've hit today's limit for this. It resets tomorrow." }, 429);
     await admin.from("ai_usage").upsert({ user_id: user.id, day: today, kind, count: n + 1 });
     refund = () => admin.from("ai_usage").upsert({ user_id: user.id, day: today, kind, count: n });
@@ -233,7 +271,7 @@ Deno.serve(async (req) => {
     }
 
     if (kind === "voice") { // audio is only turned into text. We don't store it.
-      if (!GEMINI_KEY) return json({ error: "Voice typing isn't set up yet." }, 400);
+      if (!GOOGLE_ON || !GEMINI_KEY) return json({ error: "Voice typing isn't set up yet." }, 400);
       const audio = String(body.audio ?? "");
       if (!audio) return json({ error: "No audio" }, 400);
       if (audio.length > 9_000_000) return json({ error: "That recording is too long. Keep it under 3 minutes." }, 400);
@@ -324,8 +362,10 @@ Deno.serve(async (req) => {
     console.error("ai error", msg);
     if (msg === "BUSY") {
       try { if (refund) await refund(); } catch { /* ignore */ }
-      return json({ error: "Google's free AI is packed right now. This try didn't count against your limit.", busy: true }, 503);
+      return json({ error: "The AI is packed right now. This try didn't count against your limit.", busy: true }, 503);
     }
-    return json({ error: msg }, 500);
+    if (refund) try { await refund(); } catch { /* ignore */ }
+    if (msg === "OFF") return json({ error: "The AI is off for a bit. Everything else still works." }, 503);
+    return json({ error: e instanceof SyntaxError ? "The AI's answer got cut off. Try again." : msg }, 500);
   }
 });
