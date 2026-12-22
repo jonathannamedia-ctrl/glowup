@@ -31,6 +31,7 @@ type Msg = { role: string; content: string | Part[] };
 
 // Ask Google which models this key may use, so a retired model never breaks the app.
 const DEAD = new Set<string>();
+const REST = new Map<string, number>(); // model -> time it may be used again
 let MODELS: string[] | null = null;
 async function geminiModels(): Promise<string[]> {
   if (!MODELS) {
@@ -56,13 +57,17 @@ async function claude(model: string, system: string, messages: Msg[], max = 1500
       parts: (typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content).map((p) =>
         p.type === "image" ? { inline_data: { mime_type: p.source!.media_type, data: p.source!.data } } : { text: p.text ?? "" }),
     }));
-    // Free Gemini models get overloaded at peak times: retry, then fall back to other free models.
-    const models = await geminiModels();
-    let last = "";
+    // Free Gemini models stall, get overloaded or run out of quota. Never sit and wait on one:
+    // short timeout, rest any model that fails for a while, move to the next. Small jobs try the quick models first.
+    const now = Date.now(), all = (await geminiModels()).filter((m) => (REST.get(m) ?? 0) < now);
+    const lite = (m: string) => (/lite/.test(m) ? 0 : 1);
+    const models = model === FAST ? [...all].sort((a, b) => lite(a) - lite(b)) : all;
+    const big = max > 4000, stop = now + (big ? 130_000 : 55_000);
     for (const mdl of models) {
-      for (let attempt = 0; attempt < 2; attempt++) {
+      const left = stop - Date.now(); if (left < 3000) break;
+      try {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent`, {
-          method: "POST",
+          method: "POST", signal: AbortSignal.timeout(Math.min(left, big ? 80_000 : 18_000)),
           headers: { "x-goog-api-key": GEMINI_KEY, "content-type": "application/json" },
           body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents,
             generationConfig: { maxOutputTokens: max * 3, ...(asJson ? { responseMimeType: "application/json" } : {}) } }),
@@ -71,15 +76,18 @@ async function claude(model: string, system: string, messages: Msg[], max = 1500
         if (r.ok) {
           const text = (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
           if (text) return text;
-          last = "empty reply"; break;
+          console.error("gemini", mdl, "empty reply"); continue;
         }
-        last = j?.error?.message ?? ("status " + r.status);
-        console.error("gemini", mdl, r.status, last.slice(0, 120));
-        if (r.status === 429 || r.status >= 500) { await new Promise((res) => setTimeout(res, 900 * (attempt + 1))); continue; }
+        console.error("gemini", mdl, r.status, String(j?.error?.message ?? "").slice(0, 120));
         if (r.status === 404) DEAD.add(mdl);
-        break; // model not available for this key: try the next one
+        else if (r.status === 429) REST.set(mdl, Date.now() + 10 * 60_000); // out of free quota
+        else if (r.status >= 500) REST.set(mdl, Date.now() + 60_000);       // overloaded
+      } catch (e) {
+        console.error("gemini", mdl, "too slow or unreachable", e instanceof Error ? e.name : "");
+        REST.set(mdl, Date.now() + 60_000);
       }
     }
+    if (!models.length) REST.clear(); // everything was resting: let the retry try them again
     throw new Error("BUSY");
   }
   const r = await fetch("https://api.anthropic.com/v1/messages", {
@@ -219,7 +227,7 @@ Deno.serve(async (req) => {
       const said = String(body.text ?? "").slice(0, 600);
       if (!said) return json({ error: "Tell me what changed." }, 400);
       const items = (Array.isArray(body.items) ? body.items : []).slice(0, 30);
-      const text = await claude(SMART, `${RULES}\nYou correct a food log. You get the current list of items (what was served) and what the person says they actually ate. Return the full corrected list of what was EATEN. Remove what they didn't eat, shrink what they left, grow what they had more of, and add anything extra they mention with a realistic portion. Keep items they didn't mention unchanged. Use exact amounts or weights when they give them. If they describe a meal from scratch, build the list from that. Reply as JSON only: {"name":"short meal name","items":[${ITEM}],"said":"max 12 words: what you changed"}`,
+      const text = await claude(FAST, `${RULES}\nYou correct a food log. You get the current list of items (what was served) and what the person says they actually ate. Return the full corrected list of what was EATEN. Remove what they didn't eat, shrink what they left, grow what they had more of, and add anything extra they mention with a realistic portion. Keep items they didn't mention unchanged. Use exact amounts or weights when they give them. If they describe a meal from scratch, build the list from that. Reply as JSON only: {"name":"short meal name","items":[${ITEM}],"said":"max 12 words: what you changed"}`,
         [{ role: "user", content: `Current items: ${JSON.stringify(items)}\nWhat I actually ate: ${said}` }], 1500, true);
       return json({ food: parseJSON(text) });
     }
