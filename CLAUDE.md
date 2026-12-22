@@ -51,3 +51,13 @@
 - openProfile(id) = anyone's profile sheet ([data-prof]). Friends strip = #fStrip.
 - v3.1: one-tap check in (#ckCard on Today, chips in the circle Places card; checkIn/ping) is the main way; Shortcuts is optional ("Make it automatic"). supabase/places_teens.sql (RAN): Places open to 16+ (is_under13() keeps its old name but checks under 16). Under 18, enforced by the server: pin never shown, only accepted friends in the circle see or get pinged. gu_geo=1 means location was allowed before, so the app checks on open.
 - Minimum age is 16 for the whole app: the onboarding age step blocks under 16 (client side), Places is also blocked on the server.
+
+## v3.2 (Dec 21 2026): personal food, food editor, journal tab, voice, coach history, moderation
+- Tabs: today, plan, journal, social, coach, progress. Hustle is now the 4th segment inside Plan (#hustle still works).
+- Food: `foodMath(a)` (BMR + daily life + lifting + cardio, then goal) feeds `tailorTargets`; `tailorMeals` picks and scales meals from BANK + FALLBACK, `avoidRe` filters allergies (also applied to AI meals via `safeMeals`). Under 18: no calorie numbers. BMI under 20: never a deficit.
+- Food editor: `foodResult` edits items {name, amount, cal, protein, carbs, fat, k (0-2), on}. Saved in the log entry as `items`; tap a log row to reopen.
+- Voice: `listen()` records the mic to 16 kHz WAV, `ai("voice")` types it, `typeInto(el, text)` animates it. Any button with `data-mic="<textarea id>"` gets it. Call it straight from a tap (iPhone rule).
+- Journal: table journal_entries, private unless `shared`. AI on journal text asks for consent once (`jConsent`).
+- Coach: chat_threads + chat.thread_id. The AI function returns {reply, thread}.
+- Moderation: supabase/journal_mod.sql. A blocked insert is silently dropped, so inserts must use `.select().single()` and call `modErr(error)`. Word list lives ONLY in the database table mod_terms (private copy outside this repo). Never commit it. Founder panel: Settings > Moderation (member No. 1).
+- Deploying the AI function: the dashboard copy is one line that imports supabase/functions/ai/index.ts from this repo at a fixed commit. To update it: push, then change the commit hash in the dashboard and deploy.

@@ -15,7 +15,7 @@
 <title>Wakora Lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<script>window.BUILD="1797888566";</script>
+<script>window.BUILD="1797914183";</script>
 <style>
 :root{color-scheme:dark;--bg:#0c0d0c;--card:#141614;--card2:#1b1e1a;--line:#262a24;--ink:#f1f3ec;--mute:#8d8c88;--acc:#c6f432;--acc2:#ddff7a;--hot:#ff6a4d;--ok:#8fd6ae;--warn:#ffc45a;--ease:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -860,7 +860,7 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .bigact small{color:var(--mute)}
 .thread{display:grid;gap:10px;margin:14px 0 120px}
 .msg{max-width:86%;padding:12px 14px;border-radius:18px;white-space:pre-wrap;line-height:1.5;animation:rise .35s var(--ease) both}
-.msg.u{justify-self:end;background:linear-gradient(135deg,#ddff7a,#8ea2ff);color:#0a0a0b;border-bottom-right-radius:6px}
+.msg.u{justify-self:end;background:linear-gradient(135deg,#ddff7a,#b4e02b);color:#0a0a0b;border-bottom-right-radius:6px}
 .msg.a{justify-self:start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px}
 .typing{display:inline-flex;gap:5px}.typing i{width:7px;height:7px;border-radius:50%;background:var(--mute);animation:bob 1s infinite}
 .typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
@@ -935,7 +935,9 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 
 /* v2.7 layout fixes, founder, app icon */
 html,body{overflow-x:hidden;overflow-x:clip;max-width:100%}
-.view{overflow-x:clip}
+/* clip at the real screen edge, not at the content column, or glows get cut into a box */
+.view{overflow-x:clip;margin-inline:-18px;padding-inline:18px}
+@media (min-width:721px){.view{margin-inline:calc(50% - 50vw);padding-inline:calc(50vw - 50%)}}
 .chips.tchips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;justify-content:stretch}
 .chips.tchips .chip{justify-content:center;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:8px;padding-right:8px;font-size:13px}
 .tchips .chip b{overflow:hidden;text-overflow:ellipsis}
@@ -1014,6 +1016,48 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
 .mrange{width:100%;accent-color:var(--acc);height:32px}.plr{display:block;width:100%;text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:6px 0;color:var(--ink);cursor:pointer}.plr b{display:block}.plr small{color:var(--mute)}.cpy{color:var(--acc);font-weight:700}#sheet .steps-n{margin:14px 0}
 .ckrow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:10px -18px -4px;padding:0 18px 4px}.ck{flex:none;min-height:44px;cursor:pointer;color:var(--ink);font-weight:600}.ck.on{background:var(--acc);border-color:var(--acc);color:#121412}
 </style>
+<style>
+/* v3.2: journal, voice, food setup, food editor, coach history, moderation */
+.jrc{display:flex;align-items:center;gap:14px;width:100%;text-align:left;cursor:pointer;color:var(--ink);font:inherit}.jrc>span{flex:1;min-width:0}.jrc b{display:block;font:700 17px 'Space Grotesk',Sora,sans-serif}.jrc small{color:var(--mute);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jrc .j-orb{flex:none}
+.j-top,.co-top{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:12px}.j-top h2,.co-top h2{margin:0}.co-top>div{display:flex;gap:8px}.j-top .chip,.co-top .chip{cursor:pointer;color:var(--ink);min-height:40px}.j-top .ic,.co-top .ic{width:16px;height:16px}
+.j-orb{position:relative;width:64px;height:64px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e6ff9a,#c6f432 55%,#8fb82a);color:#101210;isolation:isolate}.j-orb svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.j-orb i{position:absolute;inset:0;border-radius:50%;border:1.5px solid var(--acc);opacity:0;animation:orbRip 3.2s ease-out infinite;z-index:-1}.j-orb i:nth-child(2){animation-delay:1.05s}.j-orb i:nth-child(3){animation-delay:2.1s}.j-orb.sm{width:46px;height:46px}.j-orb.sm svg{width:21px;height:21px}
+@keyframes orbRip{0%{transform:scale(1);opacity:.55}100%{transform:scale(1.75);opacity:0}}
+.j-talk{display:flex;align-items:center;gap:20px;width:100%;text-align:left;padding:24px 22px;border-radius:26px;border:1px solid #2e3a18;background:linear-gradient(135deg,#1a2110,#141614 65%);color:var(--ink);cursor:pointer;font:inherit}.j-talk b{display:block;font:700 22px 'Space Grotesk',Sora,sans-serif}.j-talk small{color:var(--mute);font-size:15px}
+.j-quick{display:flex;gap:8px;overflow-x:auto;margin:14px -18px 2px;padding:0 18px}.j-quick .chip{flex:none;cursor:pointer;color:var(--ink);min-height:44px;padding:0 16px;font-weight:600}.j-quick .ic{width:17px;height:17px;stroke:var(--acc2)}
+.moods{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}.mood{display:grid;justify-items:center;gap:5px;background:none;border:0;color:var(--mute);font:500 12px Inter,sans-serif;cursor:pointer;padding:6px 0;transition:transform .35s var(--spring),color .2s}.mood svg{width:42px;height:42px;fill:none;stroke:#0d0f0c;stroke-width:2.2;stroke-linecap:round}.mood .fc{fill:#3a3f36;stroke:none;transition:fill .25s}.mood.on,.mood:active{color:var(--ink);transform:scale(1.1)}.mood.on .fc{fill:var(--mc)}.moods.any .mood .fc{fill:var(--mc)}
+.md{width:26px;height:26px;flex:none;fill:none;stroke:#0d0f0c;stroke-width:2.4;stroke-linecap:round}.md .fc{fill:var(--mc);stroke:none}
+.j-prompt p{font:600 19px/1.35 'Space Grotesk',Sora,sans-serif;margin:8px 0 14px}.j-prompt .pr{display:flex;gap:8px}.j-prompt .btn{flex:1;width:auto;padding-inline:20px}.j-prompt .btn.ghost{flex:none}
+.j-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.j-stats div{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 8px;text-align:center}.j-stats b{display:block;font:700 22px 'Space Grotesk',Sora,sans-serif}.j-stats small{color:var(--mute);font-size:12px}
+.jc-g{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px}.jc-g button{aspect-ratio:1;border:0;border-radius:10px;background:var(--card2);color:var(--mute);font:600 12px Inter,sans-serif;cursor:pointer;padding:0}.jc-g button.has{background:var(--mc,#46503a);color:#101210}.jc-g button.has.nm{color:var(--ink)}.jc-g button.sel{outline:2px solid var(--ink);outline-offset:1px}.jc-g button:disabled{opacity:.25}.jc-h{display:flex;justify-content:space-between;align-items:center}
+.j-search{margin-top:18px}
+.jday{font:600 13px Inter,sans-serif;color:var(--mute);margin:18px 4px 8px}
+.je{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:15px 16px;margin:0 0 10px;color:var(--ink);font:inherit;cursor:pointer;animation:stIn .5s var(--spring) both;transition:transform .25s var(--spring)}.je:active{transform:scale(.985)}.je-h{display:flex;align-items:center;gap:10px}.je-h b{flex:1;font:700 16px 'Space Grotesk',Sora,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.je-h small{color:var(--mute);flex:none}.je p{margin:7px 0 0;color:#c9ccc2;font-size:15px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}.je-f{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.je-f span{font-size:12px;background:var(--card2);border-radius:99px;padding:4px 10px;color:var(--mute)}.je-f .sh{color:var(--acc2)}.je img{width:100%;max-height:200px;object-fit:cover;border-radius:14px;margin-top:10px;display:block}
+/* editor */
+#jEd{position:fixed;inset:0;z-index:28;background:var(--bg);display:none;grid-template-rows:auto minmax(0,1fr) auto}#jEd.on{display:grid;animation:jedIn .45s var(--spring) both}#jEd.out{animation:jedOut .28s ease both}@keyframes jedIn{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}@keyframes jedOut{to{transform:translateY(60px);opacity:0}}
+.jed-on{overflow:hidden}.jed-on .tabbar{display:none}
+.jed-h{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 14px 8px;max-width:720px;width:100%;margin:0 auto}.jed-h>span{flex:1;text-align:center;color:var(--mute);font-size:13px}.jed-h button{background:var(--card2);border:1px solid var(--line);color:var(--ink);min-width:44px;height:44px;border-radius:14px;display:grid;place-items:center;cursor:pointer;font:600 15px Inter,sans-serif;padding:0 12px}.jed-h .done{background:var(--acc);color:#101210;border:0}
+.jed-b{overflow-y:auto;padding:4px 20px 30px;max-width:720px;width:100%;margin:0 auto;-webkit-overflow-scrolling:touch}.jed-b input.jt{width:100%;background:none;border:0;outline:0;font:700 26px 'Space Grotesk',Sora,sans-serif;color:var(--ink);padding:10px 0 6px}.jed-b textarea{width:100%;background:none;border:0;outline:0;font:17px/1.65 Inter,sans-serif;color:var(--ink);min-height:38vh;resize:none;padding:0;caret-color:var(--acc)}.jed-b .moods .mood svg{width:36px;height:36px}.jed-b .j-ph{position:relative;margin:6px 0 12px}.jed-b .j-ph img{width:100%;border-radius:18px;display:block}.jed-b .j-ph button{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(12,13,12,.75);color:#fff;font-size:18px}
+.jtags{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.jtags button{cursor:pointer;color:var(--mute);min-height:38px}.jtags button.on{background:#1d2611;border-color:var(--acc);color:var(--acc2)}
+.jed-ai{background:var(--card);border:1px solid #2e3a18;border-radius:18px;padding:14px 16px;margin:12px 0;animation:stIn .5s var(--spring) both}.jed-ai p{margin:4px 0 8px}.jed-ai .q{color:var(--acc2);font-weight:600}
+.jed-f{display:flex;align-items:center;gap:8px;padding:10px 14px calc(env(safe-area-inset-bottom) + 12px);border-top:1px solid var(--line);background:rgba(16,18,16,.96);max-width:720px;width:100%;margin:0 auto}.jed-f button{background:none;border:0;color:var(--mute);display:grid;justify-items:center;gap:3px;font:500 11px Inter,sans-serif;cursor:pointer;flex:1;min-height:48px;align-content:center}.jed-f button .ic{width:22px;height:22px}.jed-f button.on{color:var(--acc2)}.jed-f .big{flex:none;width:66px;height:66px;border-radius:50%;background:var(--acc);color:#101210;margin:-22px 6px 0;box-shadow:0 8px 28px rgba(198,244,50,.3)}.jed-f .big .ic{width:28px;height:28px}
+/* voice */
+#vox{position:fixed;inset:0;z-index:90;display:none;place-items:center;background:rgba(8,9,8,.86);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}#vox.on{display:grid;animation:vF .3s ease both}#vox.bye{animation:voxBye .4s ease both}@keyframes voxBye{to{opacity:0;transform:scale(1.06)}}
+.vx{display:grid;justify-items:center;gap:6px;width:100%;padding:20px;text-align:center}.vx canvas{width:min(84vw,340px);height:min(84vw,340px)}.vx h3{font-size:24px;margin:0}.vx .tm{font:600 17px 'Space Grotesk',Sora,sans-serif;color:var(--acc2);font-variant-numeric:tabular-nums}.vx p{color:var(--mute);font-size:14px;margin:6px 24px 0;max-width:300px}.vx-b{display:flex;align-items:center;gap:26px;margin-top:26px}.vx-b button{width:60px;height:60px;border-radius:50%;border:1px solid var(--line);background:var(--card2);color:var(--ink);display:grid;place-items:center;cursor:pointer;transition:transform .25s var(--spring)}.vx-b button:active{transform:scale(.9)}.vx-b .ok{width:82px;height:82px;background:var(--acc);color:#101210;border:0}.vx-b .ok .ic{width:32px;height:32px}.vx.work .vx-b{visibility:hidden}
+.micb{flex:none;width:44px;height:44px;border-radius:14px;border:0;background:var(--card2);color:var(--acc2);display:grid;place-items:center;cursor:pointer}
+.typed{animation:typedGlow 1.4s ease both}@keyframes typedGlow{0%{text-shadow:0 0 18px rgba(198,244,50,.9);color:#e9ffb0}100%{text-shadow:none}}
+/* food setup + editor */
+.fset-h{display:flex;justify-content:space-between;align-items:center;gap:10px}.fset h3{margin:4px 0 6px;font-size:20px}.fset .chips{display:flex;justify-content:flex-start;flex-wrap:wrap;gap:6px;margin:10px 0}.fset .chips .chip{padding:6px 11px;font-size:13px}.fset .mth{color:var(--mute);font-size:13px;margin:0}.fset.none{border-color:#3e4a12}
+.gopts{display:grid;gap:8px;margin:8px 0 14px}.gopts.two{grid-template-columns:1fr 1fr}.gopts button{display:block;text-align:left;background:var(--card2);border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;color:var(--ink);font:inherit;cursor:pointer;min-height:48px}.gopts button b{display:block;font:600 15px Inter,sans-serif}.gopts button small{color:var(--mute)}.gopts button.on{border-color:var(--acc);background:#1a2110}
+.fi{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line);transition:opacity .25s}.fi.off{opacity:.42}.fi .tk{width:26px;height:26px;border-radius:9px;border:2px solid #3a3f36;background:none;display:grid;place-items:center;padding:0;cursor:pointer}.fi .tk svg{width:15px;height:15px;stroke:#101210;stroke-width:3;fill:none;opacity:0}.fi:not(.off) .tk{background:var(--acc);border-color:var(--acc)}.fi:not(.off) .tk svg{opacity:1}.fi b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis}.fi small{color:var(--mute)}.fi .fc2{font:700 16px 'Space Grotesk',Sora,sans-serif;text-align:right}.fi .rg{grid-column:2/-1;display:flex;align-items:center;gap:12px}.fi .rg output{min-width:50px;text-align:right;font:600 14px Inter,sans-serif;color:var(--acc2)}.fi.off .rg{display:none}
+.rg input{-webkit-appearance:none;appearance:none;flex:1;height:36px;background:none;margin:0;min-width:0}.rg input::-webkit-slider-runnable-track{height:8px;border-radius:9px;background:linear-gradient(90deg,var(--acc) var(--v,50%),#2a2e28 var(--v,50%))}.rg input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;margin-top:-9px;box-shadow:0 3px 10px rgba(0,0,0,.5)}.rg input::-moz-range-track{height:8px;border-radius:9px;background:#2a2e28}.rg input::-moz-range-progress{height:8px;border-radius:9px;background:var(--acc)}
+.tellai{display:flex;gap:8px;align-items:flex-end;background:var(--card2);border:1px solid var(--line);border-radius:18px;padding:8px 8px 8px 14px;margin:8px 0}.tellai textarea{flex:1;background:none;border:0;outline:0;color:var(--ink);font:16px/1.4 Inter,sans-serif;resize:none;min-height:44px;padding:10px 0}.tellai .micb{background:#232720}.tellai .go{flex:none;height:44px;padding:0 14px;border-radius:14px;border:0;background:var(--acc);color:#101210;font:700 14px Inter,sans-serif;cursor:pointer}.fe{cursor:pointer}.rlink{background:none;border:0;padding:6px 4px;color:var(--mute);font:inherit;text-decoration:underline;cursor:pointer}
+/* coach history */
+.ch-r{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}.ch-r>button:first-child{flex:1;min-width:0;text-align:left;background:none;border:0;color:var(--ink);font:inherit;padding:14px 0;cursor:pointer}.ch-r b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ch-r small{color:var(--mute)}.ch-r.on b{color:var(--acc2)}.ch-r .x{background:none;border:0;color:var(--mute);width:44px;height:44px;cursor:pointer}
+/* moderation */
+#modLock{position:fixed;inset:0;z-index:95;background:var(--bg);display:grid;place-items:center;text-align:center;padding:30px}#modLock p{color:var(--mute);max-width:330px;margin:10px auto}.mod-ic{width:76px;height:76px;border-radius:24px;background:#2a1512;color:#ff8a72;display:grid;place-items:center;margin:0 auto 16px}.mod-ic svg{width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.mod-st{display:flex;gap:6px;justify-content:center;margin:14px 0}.mod-st i{width:44px;height:7px;border-radius:9px;background:#2a2e28}.mod-st i.on{background:#ff6a4d}.modbar{display:flex;gap:12px;align-items:center;border-color:#5a2a22;background:#1d1310}.modbar b{display:block}.modbar small{color:#d9a79b}
+.mq{background:var(--card2);border:1px solid var(--line);border-radius:18px;padding:14px;margin:10px 0}.mq q{display:block;quotes:none;background:#0f110f;border-radius:12px;padding:10px 12px;margin:8px 0;overflow-wrap:anywhere}.mq .ac{display:flex;gap:6px;flex-wrap:wrap}.mq .ac button{cursor:pointer;color:var(--ink);min-height:38px;font-weight:600}.mq .ac .bad{color:#ff8a72;border-color:#5a2a22}.mq small{color:var(--mute)}
+.nums6{grid-template-columns:repeat(6,1fr)!important}.nums6 button{text-align:center;padding:12px 0}
+</style>
 <main class="screen" id="appScreen" hidden>
   <div class="amb" aria-hidden="true"><i></i><i></i><i></i></div>
   <section class="view" id="v-today">
@@ -1057,20 +1101,21 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
     <div class="card alarm" id="alarmCard"><div><div class="kicker">Wake-up alarm</div><b class="altime" id="alTime">–</b><div class="mute small" id="alBed"></div></div>
       <div class="al-r"><button class="btn acc sm" id="alSet" type="button"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 10v3l2 2M5 4L2 7M19 4l3 3"/></svg>Set alarm</button><button class="btn ghost sm" id="alAI" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/></svg>Ask AI</button></div></div>
     <div id="list"></div>
-    <div class="card jr"><div class="jr-h"><div class="kicker">Journal</div><small class="mute" id="jrSaved"></small></div><textarea id="jrIn" rows="3" maxlength="1500" placeholder="How did today go? Wins, lessons, what's next."></textarea></div>
+    <button class="card jrc" id="jrCard" type="button"></button>
   </section>
 
   <section class="view" id="v-plan">
     <h2>Your plan</h2>
     <p class="mute" id="planSum"></p>
     <div class="card skin" id="skinCard"></div>
-    <div class="seg" id="seg" style="--n:3"><i></i><button type="button" class="on" data-s="routine">Routine</button><button type="button" data-s="food">Food</button><button type="button" data-s="products">Products</button></div>
+    <div class="seg" id="seg" style="--n:4"><i></i><button type="button" class="on" data-s="routine">Routine</button><button type="button" data-s="food">Food</button><button type="button" data-s="products">Products</button><button type="button" data-s="hustle">Hustle</button></div>
     <div id="routine"></div>
     <div id="food" hidden>
       <div class="card foodc big">
         <div class="fc-row"><div class="cring lg"><svg viewBox="0 0 120 120" data-calring><circle class="bg" cx="60" cy="60" r="50"/><circle class="fg" cx="60" cy="60" r="50" pathLength="100"/></svg><div class="cr-t"><b data-calnum>0</b><small data-callbl>cal left</small></div></div><div class="macros" data-macros></div></div>
         <div class="fc-btns"><button class="btn acc sm" type="button" id="snapMeal3"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg>Snap a meal</button><button class="btn ghost sm" type="button" id="addFood2"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add food</button></div>
       </div>
+      <div class="card fset" id="foodSet"></div>
       <h3 class="fh">Food log</h3><div id="flist"></div>
       <h3 class="fh">Meal ideas</h3><p class="mute small">Made for your goals. Tap one for ingredients and steps.</p>
       <div id="menu"></div>
@@ -1081,26 +1126,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
     <div class="ptabs" id="ptabs" role="group" aria-label="Filter products"></div>
     <div id="plist"></div>
     </div>
-  </section>
-
-  <section class="view" id="v-social">
-    <h2>Social</h2>
-    <div class="soc-head" id="socHead"></div>
-    <div id="socBody"></div>
-  </section>
-
-  <section class="view" id="v-coach">
-    <h2>Coach</h2>
-    <div class="actions2">
-      <button class="bigact" type="button" id="goScan"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/></svg><b>Scan a product</b><small>Photo → verdict</small></button>
-      <button class="bigact" type="button" id="goCheck"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/></svg><b>Weekly check-in</b><small>Photo + weight → feedback</small></button>
-    </div>
-    <div class="thread" id="thread"></div>
-    <form class="composer" id="composer" hidden><textarea id="chatIn" rows="1" placeholder="Ask your coach…" aria-label="Message"></textarea><button class="send" id="sendBtn" type="submit" aria-label="Send"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
-  </section>
-
-  <section class="view" id="v-hustle">
-    <h2>Side hustle</h2>
+    <div id="hustlePane" hidden>
     <p class="mute">Plan a business or side hustle, step by step, sized to your time and money.</p>
     <div class="card" id="hzNew">
       <div class="seg" id="hzSeg"><i></i><button type="button" class="on" data-m="idea">I have an idea</button><button type="button" data-m="ideas">Give me ideas</button></div>
@@ -1116,7 +1142,38 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
       </div>
     </div>
     <div id="vlist"></div>
+  </div>
   </section>
+
+  <section class="view" id="v-journal">
+    <div class="j-top"><div><div class="kicker" id="jDate"></div><h2>Journal</h2></div><button type="button" class="chip" id="jWeek"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/></svg>Week recap</button></div>
+    <button type="button" class="j-talk" id="jTalk"><span class="j-orb" aria-hidden="true"><i></i><i></i><i></i><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span><b>Talk it out</b><small>Just speak. It types for you.</small></span></button>
+    <div class="j-quick hscroll" id="jQuick"></div>
+    <div class="card j-moodc"><div class="kicker">How are you right now?</div><div class="moods" id="jMoods"></div></div>
+    <div class="card j-prompt" id="jPrompt"></div>
+    <div class="j-stats" id="jStats"></div>
+    <div class="card j-cal" id="jCal"></div>
+    <div class="fsearch j-search"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="jQ" placeholder="Search your journal" autocorrect="off"></div>
+    <div class="ptabs hscroll" id="jTabs"></div>
+    <div id="jList"></div>
+  </section>
+
+  <section class="view" id="v-social">
+    <h2>Social</h2>
+    <div class="soc-head" id="socHead"></div>
+    <div id="socBody"></div>
+  </section>
+
+  <section class="view" id="v-coach">
+    <div class="co-top"><h2>Coach</h2><div><button type="button" class="chip" id="coHist"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 8v4l3 2"/></svg>Past chats</button><button type="button" class="chip" id="coNew"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New</button></div></div>
+    <div class="actions2">
+      <button class="bigact" type="button" id="goScan"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/></svg><b>Scan a product</b><small>Photo → verdict</small></button>
+      <button class="bigact" type="button" id="goCheck"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/></svg><b>Weekly check-in</b><small>Photo + weight → feedback</small></button>
+    </div>
+    <div class="thread" id="thread"></div>
+    <form class="composer" id="composer" hidden><textarea id="chatIn" rows="1" placeholder="Ask your coach…" aria-label="Message"></textarea><button class="micb" type="button" data-mic="chatIn" aria-label="Talk instead of typing"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="send" id="sendBtn" type="submit" aria-label="Send"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
+  </section>
+
 
   <section class="view" id="v-progress">
     <h2>Progress</h2>
@@ -1142,14 +1199,14 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
 <nav class="tabbar" id="tabbar" aria-label="Sections" hidden><span class="pill" id="pill"></span>
   <a href="#today" data-v="today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>Today</a>
   <a href="#plan" data-v="plan"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Plan</a>
+  <a href="#journal" data-v="journal"><svg viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6zM6 3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2M10 8h5M10 12h5"/></svg>Journal</a>
   <a href="#social" data-v="social"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.6c2.4.3 4 2 4.5 4.9"/></svg>Social</a>
   <a href="#coach" data-v="coach"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Coach</a>
-  <a href="#hustle" data-v="hustle"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg>Hustle</a>
   <a href="#progress" data-v="progress"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progress</a>
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1797888566"></script>
-<script src="app.js?v=1797888566"></script>
+<script src="config.js?v=1797914183"></script>
+<script src="app.js?v=1797914183"></script>
 </body>
 </html>
