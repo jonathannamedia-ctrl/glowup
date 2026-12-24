@@ -67,24 +67,39 @@ async function getKeys(admin: DB): Promise<Keys> {
 // once per event key: returns false if it already happened
 async function once(admin: DB, key: string) { const { error } = await admin.from("push_log").insert({ key }); return !error; }
 
-type Note = { title: string; body: string; url?: string; tag?: string };
-async function sendTo(admin: DB, users: string[], pref: string, note: Note) {
+type Note = { title: string; body: string; url?: string; tag?: string; ref?: string };
+type Prefs = Record<string, boolean> & { mute?: Record<string, string[]> };
+// is this kind of alert off, in general or from this one person?
+export function isOff(p: Prefs | null, pref: string, from?: string) { if (!p) return false; if (p[pref] === false) return true; const m = from && p.mute?.[from]; return Array.isArray(m) && (m.includes("all") || m.includes(pref)); }
+const later = (p: Promise<unknown>) => { const q = p.catch((e) => console.error("later", String(e))); try { (globalThis as DB).EdgeRuntime.waitUntil(q); } catch { /* local */ } return q; };
+const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function sendTo(admin: DB, users: string[], pref: string, note: Note, from?: string) {
   users = [...new Set(users)].filter(Boolean); if (!users.length) return 0;
   const [{ data: subs }, { data: prefs }] = await Promise.all([
-    admin.from("push_subs").select("endpoint,p256dh,auth,user_id").in("user_id", users),
+    admin.from("push_subs").select("endpoint,p256dh,auth,user_id,open_until").in("user_id", users),
     admin.from("push_prefs").select("user_id,prefs").in("user_id", users)]);
-  const off = new Set((prefs ?? []).filter((r: { prefs: Record<string, boolean> }) => r.prefs && r.prefs[pref] === false).map((r: { user_id: string }) => r.user_id));
+  const off = new Set((prefs ?? []).filter((r: { prefs: Prefs }) => isOff(r.prefs, pref, from)).map((r: { user_id: string }) => r.user_id));
+  users = users.filter((u) => !off.has(u)); if (!users.length) return 0;
   const keys = await getKeys(admin);
-  const body = enc.encode(JSON.stringify({ ...note, url: note.url ?? APP }));
+  const { ref, ...shown } = note, body = enc.encode(JSON.stringify({ ...shown, url: note.url ?? APP }));
+  // the list inside the app
+  const { data: rows, error } = await admin.from("notes").insert(users.map((u) => ({ user_id: u, from_id: from ?? null, kind: pref, title: note.title.slice(0, 120), body: note.body.slice(0, 200), url: note.url ?? APP, ref: ref ?? null }))).select("id,user_id");
+  if (error) console.error("notes", error.message);
+  type Sub = { endpoint: string; p256dh: string; auth: string; user_id: string; open_until: string | null };
   let sent = 0;
-  await Promise.all((subs ?? []).filter((s: { user_id: string }) => !off.has(s.user_id)).map(async (s: { endpoint: string; p256dh: string; auth: string }) => {
+  const push = async (s: Sub) => {
     try {
-      const r = await fetch(s.endpoint, { method: "POST", headers: { Authorization: await vapidHeader(s.endpoint, keys), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "normal", ...(note.tag ? { Topic: note.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) } : {}) }, body: await encryptPayload(s.p256dh, s.auth, body) });
+      const r = await fetch(s.endpoint, { method: "POST", headers: { Authorization: await vapidHeader(s.endpoint, keys), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "high", ...(note.tag ? { Topic: note.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) } : {}) }, body: await encryptPayload(s.p256dh, s.auth, body) });
       if (r.status === 404 || r.status === 410) await admin.from("push_subs").delete().eq("endpoint", s.endpoint);
       else if (r.ok) sent++; else console.error("push", r.status, (await r.text()).slice(0, 200));
     } catch (e) { console.error("push err", String(e)); }
-  }));
-  return sent;
+  };
+  const L = ((subs ?? []) as Sub[]).filter((s) => !off.has(s.user_id)), open = (s: Sub) => pref !== "test" && !error && !!s.open_until && new Date(s.open_until).getTime() > Date.now();
+  await Promise.all(L.filter((s) => !open(s)).map(push));
+  // app open on that phone: it shows the banner itself. If it didn't within 6 seconds, buzz the phone after all
+  const wait = L.filter(open);
+  if (wait.length) later((async () => { await nap(6000); const { data: g } = await admin.from("notes").select("user_id,got_at").in("id", (rows ?? []).map((r: { id: string }) => r.id)); const got = new Set((g ?? []).filter((r: { got_at: string | null }) => r.got_at).map((r: { user_id: string }) => r.user_id)); await Promise.all(wait.filter((s) => !got.has(s.user_id)).map(push)); })());
+  return sent + wait.length;
 }
 async function nameOf(admin: DB, uid: string) {
   const [{ data: sp }, { data: pr }] = await Promise.all([admin.from("social_profiles").select("display_name,username").eq("id", uid).maybeSingle(), admin.from("profiles").select("name").eq("id", uid).maybeSingle()]);
@@ -95,54 +110,60 @@ const short = (s: string, n: number) => { s = String(s ?? "").replace(/\s+/g, " 
 const recent = (t: string, min: number) => Date.now() - new Date(t).getTime() < min * 60000;
 const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Math.abs(Date.now() - new Date(d + "T12:00:00Z").getTime()) < 40 * 3600000;
 
+async function friendsOf(admin: DB, me: string) { const { data: f } = await admin.from("friendships").select("requester,addressee").eq("status", "accepted").or(`requester.eq.${me},addressee.eq.${me}`); return (f ?? []).map((r: { requester: string; addressee: string }) => r.requester === me ? r.addressee : r.requester) as string[]; }
+
 async function notify(admin: DB, me: string, b: Record<string, string>) {
   const t = b.type, who = () => nameOf(admin, me);
   if (t === "post") {
     const { data: p } = await admin.from("posts").select("id,user_id,caption,created_at").eq("id", b.id).maybeSingle();
     if (!p || p.user_id !== me || !recent(p.created_at, 15) || !await once(admin, "post:" + p.id)) return 0;
-    const { data: f } = await admin.from("friendships").select("requester,addressee").eq("status", "accepted").or(`requester.eq.${me},addressee.eq.${me}`);
-    const to = (f ?? []).map((r: { requester: string; addressee: string }) => r.requester === me ? r.addressee : r.requester);
-    return sendTo(admin, to, "posts", { title: `${await who()} posted`, body: p.caption ? short(p.caption, 90) : "New post. Go see it.", tag: "post-" + p.id, url: APP + "#social" });
+    const to = await friendsOf(admin, me);
+    return sendTo(admin, to, "posts", { title: `${await who()} posted`, body: p.caption ? short(p.caption, 90) : "New post. Go see it.", tag: "post-" + p.id, url: APP + "#feed" }, me);
+  }
+  if (t === "story") {
+    const { data: s } = await admin.from("stories").select("id,user_id,created_at").eq("id", String(b.id ?? "")).maybeSingle();
+    if (!s || s.user_id !== me || !recent(s.created_at, 15) || !await once(admin, `story:${me}:${Math.floor(Date.now() / 3600_000)}`)) return 0; // one an hour, however many they add
+    return sendTo(admin, await friendsOf(admin, me), "stories", { title: `${await who()} added a story`, body: "Up for 24 hours.", tag: "story-" + me.slice(0, 20), url: APP + "#story=" + me }, me);
   }
   if (t === "like") {
     const { data: l } = await admin.from("post_likes").select("post_id").eq("post_id", b.post).eq("user_id", me).maybeSingle();
     const { data: p } = l ? await admin.from("posts").select("user_id").eq("id", b.post).maybeSingle() : { data: null };
     if (!p || p.user_id === me || !await once(admin, `like:${b.post}:${me}`)) return 0;
-    return sendTo(admin, [p.user_id], "social", { title: `${await who()} liked your post`, body: "Keep stacking.", tag: "like-" + b.post, url: APP + "#social" });
+    return sendTo(admin, [p.user_id], "social", { title: `${await who()} liked your post`, body: "Keep stacking.", tag: "like-" + b.post, url: APP + "#feed" }, me);
   }
   if (t === "comment") {
     const { data: c } = await admin.from("post_comments").select("id,post_id,user_id,body,created_at").eq("id", b.id).maybeSingle();
     const { data: p } = c ? await admin.from("posts").select("user_id").eq("id", c.post_id).maybeSingle() : { data: null };
     if (!c || c.user_id !== me || !p || p.user_id === me || !recent(c.created_at, 15) || !await once(admin, "cmt:" + c.id)) return 0;
-    return sendTo(admin, [p.user_id], "social", { title: `${await who()} commented`, body: short(c.body, 90), tag: "cmt-" + c.post_id, url: APP + "#social" });
+    return sendTo(admin, [p.user_id], "social", { title: `${await who()} commented`, body: short(c.body, 90), tag: "cmt-" + c.post_id, url: APP + "#feed" }, me);
   }
   if (t === "friend_req" || t === "friend_ok") {
     const q = admin.from("friendships").select("id").eq("status", t === "friend_req" ? "pending" : "accepted");
     const { data } = t === "friend_req" ? await q.eq("requester", me).eq("addressee", b.to).maybeSingle() : await q.eq("addressee", me).eq("requester", b.to).maybeSingle();
     if (!data || !await once(admin, `${t}:${me}:${b.to}`)) return 0;
-    return sendTo(admin, [b.to], "friends", t === "friend_req" ? { title: `${await who()} wants to be friends`, body: "Tap to accept.", url: APP + "#social" } : { title: `${await who()} accepted your request`, body: "You can see each other's posts now.", url: APP + "#social" });
+    return sendTo(admin, [b.to], "friends", t === "friend_req" ? { title: `${await who()} wants to be friends`, body: "Tap to accept.", url: APP + "#friends" } : { title: `${await who()} accepted your request`, body: "You can see each other's posts now.", url: APP + "#friends" }, me);
   }
   if (t === "circle_join") {
     const { data: m } = await admin.from("circle_members").select("circle_id").eq("circle_id", b.cid).eq("user_id", me).maybeSingle();
     const { data: c } = m ? await admin.from("circles").select("name").eq("id", b.cid).maybeSingle() : { data: null };
     if (!c || !await once(admin, `cj:${b.cid}:${me}`)) return 0;
-    return sendTo(admin, await circleMates(admin, b.cid, me), "circle", { title: c.name, body: `${await who()} joined the circle.`, tag: "circle-" + b.cid, url: APP + "#circle=" + b.cid });
+    return sendTo(admin, await circleMates(admin, b.cid, me), "circle", { title: c.name, body: `${await who()} joined the circle.`, tag: "circle-" + b.cid, url: APP + "#circle=" + b.cid }, me);
   }
   if (t === "pact_start") {
     const { data: p } = await admin.from("pacts").select("id,title,ends,created_by,circle_id").eq("circle_id", b.cid).eq("ended", false).order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (!p || p.created_by !== me || !await once(admin, "pact:" + p.id)) return 0;
-    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: "New pact: " + short(p.title, 40), body: `${await who()} started it. Open it and sign.`, tag: "pact-" + p.id, url: APP + "#circle=" + p.circle_id });
+    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: "New pact: " + short(p.title, 40), body: `${await who()} started it. Open it and sign.`, tag: "pact-" + p.id, url: APP + "#circle=" + p.circle_id }, me);
   }
   if (t === "pact_edit") {
     const { data: p } = await admin.from("pacts").select("id,title,created_by,circle_id,edited_at").eq("id", b.pact).eq("ended", false).maybeSingle();
     if (!p || p.created_by !== me || !p.edited_at || !recent(p.edited_at, 15) || !await once(admin, `pedit:${p.id}:${p.edited_at}`)) return 0;
-    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: "The pact changed", body: `${await who()} updated "${short(p.title, 40)}". Read it and sign again.`, tag: "pact-" + p.id, url: APP + "#circle=" + p.circle_id });
+    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: "The pact changed", body: `${await who()} updated "${short(p.title, 40)}". Read it and sign again.`, tag: "pact-" + p.id, url: APP + "#circle=" + p.circle_id }, me);
   }
   if (t === "pact_sign") {
     const { data: s } = await admin.from("pact_signs").select("pact_id").eq("pact_id", b.pact).eq("user_id", me).maybeSingle();
     const { data: p } = s ? await admin.from("pacts").select("title,circle_id").eq("id", b.pact).maybeSingle() : { data: null };
     if (!p || !await once(admin, `sign:${b.pact}:${me}`)) return 0;
-    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: short(p.title, 40), body: `${await who()} signed the pact.`, tag: "pact-" + b.pact, url: APP + "#circle=" + p.circle_id });
+    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: short(p.title, 40), body: `${await who()} signed the pact.`, tag: "pact-" + b.pact, url: APP + "#circle=" + p.circle_id }, me);
   }
   if (t === "locked") {
     if (!isDay(b.d)) return 0;
@@ -153,23 +174,23 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
     const { data: ms } = await admin.from("circle_members").select("circle_id,share").eq("user_id", me);
     const cids = (ms ?? []).filter((m: { share: Record<string, boolean> }) => m.share?.checklist !== false || m.share?.streak !== false).map((m: { circle_id: string }) => m.circle_id);
     let to: string[] = []; for (const c of cids) to = to.concat(await circleMates(admin, c, me));
-    return sendTo(admin, to, "circle", { title: `${await who()} locked in today`, body: "Your move.", tag: "locked-" + me, url: APP });
+    return sendTo(admin, to, "circle", { title: `${await who()} locked in today`, body: "Your move.", tag: "locked-" + me, url: APP }, me);
   }
   if (t === "dm") { // the message has to exist, be theirs and be fresh
     const { data: m } = await admin.from("messages").select("id,to_id,body,att,created_at").eq("id", String(b.id ?? "")).eq("user_id", me).maybeSingle();
     if (!m || Date.now() - new Date(m.created_at).getTime() > 300_000 || !await once(admin, "dm:" + m.id)) return 0;
-    return sendTo(admin, [m.to_id], "dm", { title: await who(), body: m.body ? String(m.body).slice(0, 140) : String(m.att ?? "").startsWith("gif:") ? "Sent a GIF" : "Sent a sticker", tag: "dm-" + me.slice(0, 20), url: APP + "#dm=" + me });
+    return sendTo(admin, [m.to_id], "dm", { title: await who(), body: m.body ? String(m.body).slice(0, 140) : String(m.att ?? "").startsWith("gif:") ? "Sent a GIF" : "Sent a sticker", tag: "dm-" + me.slice(0, 20), url: APP + "#dm=" + me, ref: m.id }, me);
   }
   if (t === "spot") {
     const { data: s } = await admin.from("spots").select("label,note,at").eq("user_id", me).maybeSingle();
     if (!s || Date.now() - new Date(s.at).getTime() > 300_000 || !await once(admin, `spot:${me}:${Math.floor(new Date(s.at).getTime() / 600_000)}`)) return 0; // one alert per 10 minutes
     const { data: to } = await admin.rpc("spot_to", { u: me });
-    return sendTo(admin, to ?? [], "places", { title: `${await who()} is at ${s.label}`, body: s.note || "Pull up or lock in too.", tag: "spot-" + me.slice(0, 20), url: APP });
+    return sendTo(admin, to ?? [], "places", { title: `${await who()} is at ${s.label}`, body: s.note || "Pull up or lock in too.", tag: "spot-" + me.slice(0, 20), url: APP }, me);
   }
   if (t === "joined") {
     const { data: m } = await admin.from("members").select("invited_by,member_no").eq("id", me).maybeSingle();
     if (!m?.invited_by || !await once(admin, "joined:" + me)) return 0;
-    return sendTo(admin, [m.invited_by], "friends", { title: `${await who()} joined with your invite`, body: `Member No. ${String(m.member_no).padStart(3, "0")}. Pull them into a circle.`, url: APP + "#social" });
+    return sendTo(admin, [m.invited_by], "friends", { title: `${await who()} joined with your invite`, body: `Member No. ${String(m.member_no).padStart(3, "0")}. Pull them into a circle.`, url: APP + "#social" }, me);
   }
   return 0;
 }
@@ -180,7 +201,7 @@ async function place(admin: DB, token: string, ev: string, late: boolean) {
   const { data, error } = await admin.rpc("place_ping", { tok: token, ev, late }); if (error) { console.error(error); return null; }
   if (!data) return null; let sent = 0;
   if (!data.quiet && data.to?.length) { const n = await nameOf(admin, data.uid);
-    sent = await sendTo(admin, data.to, "places", { title: ev === "arrive" ? `${n} got to ${data.name}` : `${n} left ${data.name}`, body: ev === "arrive" ? "Just arrived." : "Just left.", tag: "place-" + data.pid, url: APP + "#social" }); }
+    sent = await sendTo(admin, data.to, "places", { title: ev === "arrive" ? `${n} got to ${data.name}` : `${n} left ${data.name}`, body: ev === "arrive" ? "Just arrived." : "Just left.", tag: "place-" + data.pid, url: APP }, data.uid); }
   return { name: data.name as string, sent };
 }
 
@@ -202,12 +223,13 @@ async function missed(admin: DB, tz: Map<string, string>, all: Mem[]) {
     const done = await Promise.all([y, addDays(y, -1), addDays(y, -2)].map(async (d) => { const { data, error } = await admin.rpc("day_done", { uid, d }); if (error) throw error; return data ?? 0; }));
     if (!isMiss(total, done, lp.min) || !await once(admin, `missed:${uid}:${y}`)) continue;
     const to = all.filter((m) => cids.includes(m.circle_id) && m.user_id !== uid).map((m) => m.user_id);
-    sent += await sendTo(admin, to, "missed", { title: `${await nameOf(admin, uid)} missed a day`, body: `${done[0]} of ${total} done yesterday. Go check on them.`, tag: "missed-" + uid, url: APP + "#circle=" + cids[0] });
+    sent += await sendTo(admin, to, "missed", { title: `${await nameOf(admin, uid)} missed a day`, body: `${done[0]} of ${total} done yesterday. Go check on them.`, tag: "missed-" + uid, url: APP + "#circle=" + cids[0] }, uid);
   } catch (e) { console.error("missed", String(e)); }
   return sent;
 }
 async function cron(admin: DB) {
   await admin.from("spots").delete().lt("until", new Date().toISOString()); // where someone was is gone once it runs out
+  await admin.from("notes").delete().lt("created_at", new Date(Date.now() - 14 * 864e5).toISOString());
   const { data: subs } = await admin.from("push_subs").select("user_id,tz");
   const { data: cm } = await admin.from("circle_members").select("circle_id,user_id,share,joined_at"), all = (cm ?? []) as Mem[];
   const seen = new Set<string>(); let sent = await missed(admin, new Map((subs ?? []).map((s: { user_id: string; tz: string }) => [s.user_id, s.tz])), all);
@@ -216,7 +238,8 @@ async function cron(admin: DB) {
     const lp = localParts(s.tz || "America/Los_Angeles"); if (!lp) continue;
     const { data: pr } = await admin.from("profiles").select("plan,answers").eq("id", s.user_id).maybeSingle();
     const total = ((pr?.plan?.habits) ?? []).length; if (!total) continue;
-    let bed = bedMin(pr?.plan?.targets?.bed || pr?.answers?.bedtime || pr?.answers?.bed);
+    const wd = new Date(lp.d + "T12:00:00Z").getUTCDay();
+    let bed = bedMin(pr?.answers?.beds?.[wd] || pr?.plan?.targets?.bed || pr?.answers?.bedtime || pr?.answers?.bed);
     let diff = bed - lp.min; if (diff < -600) diff += 1440;
     if (diff > 120 || diff <= 90) continue;
     const { data: done } = await admin.rpc("day_done", { uid: s.user_id, d: lp.d });
@@ -232,6 +255,31 @@ async function cron(admin: DB) {
     sent += await sendTo(admin, [s.user_id], "nudge", { ...note, body: note.body + (told ? " Miss it and your circle finds out at 9 AM." : ""), tag: "nudge" });
   }
   return sent;
+}
+
+// ---------- the founder's practice friend. One fixed account that nobody can sign in to, so messages and alerts can be tested alone ----------
+const BOT = "b07b07b0-0000-4000-8000-000000000001";
+const pick = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
+export function botLine(t: string) { const s = t.toLowerCase();
+  if (/\b(gym|lift|train|workout|leg|bench|run)\b/.test(s)) return pick(["say less, what time", "leg day? i'm in", "send me the time and i'm there"]);
+  if (/\b(money|project|sale|sold|client|customer)\b/.test(s)) return pick(["log it in projects so it counts", "how many people did you ask today?", "first one's the hardest. keep going"]);
+  if (/\b(tired|sleep|lazy|can't|cant)\b/.test(s)) return pick(["ten minutes. just start", "sleep tonight, but do the small version now"]);
+  if (/\b(hi|hey|yo|sup|hello)\b/.test(s)) return pick(["yo, what's the plan today", "hey. you locked in yet?"]);
+  if (s.includes("?")) return pick(["yeah for sure", "good question, i'm a bot though", "i'd say do it"]);
+  return pick(["bet", "love that", "ok ok i see you", "do it then tell me how it went"]); }
+async function bot(admin: DB, me: string, b: Record<string, string>) {
+  const { data: boss } = await admin.rpc("is_founder", { u: me }); if (!boss) return { error: "Founder only." };
+  const { data: fr } = await admin.from("friendships").select("id,status").or(`and(requester.eq.${me},addressee.eq.${BOT}),and(requester.eq.${BOT},addressee.eq.${me})`).maybeSingle();
+  if (b.do === "off") { await admin.from("messages").delete().or(`and(user_id.eq.${me},to_id.eq.${BOT}),and(user_id.eq.${BOT},to_id.eq.${me})`); await admin.from("posts").delete().eq("user_id", BOT); await admin.from("spots").delete().eq("user_id", BOT); if (fr) await admin.from("friendships").delete().eq("id", fr.id); return { ok: true }; }
+  if (b.do === "on") { if (!fr) { const { error } = await admin.from("friendships").insert({ requester: BOT, addressee: me, status: "accepted" }); if (error) return { error: error.message }; } await admin.from("social_profiles").update({ streak_on: new Date().toISOString().slice(0, 10) }).eq("id", BOT); return { ok: true }; }
+  if (!fr) return { error: "Add the practice friend first." };
+  const say = async (body: string, att?: string) => { const { data, error } = await admin.from("messages").insert({ user_id: BOT, to_id: me, body, ...(att ? { att } : {}) }).select("id").single(); if (error) throw error; await notify(admin, BOT, { type: "dm", id: data.id }); };
+  const sec = Math.max(0, Math.min(20, +b.wait || 0));
+  if (b.do === "say") { later((async () => { await nap(sec * 1000); await say(sec ? "this is the test. if your phone buzzed, it works" : "yo, you locked in today?"); })()); return { ok: true }; }
+  if (b.do === "reply") { later((async () => { await admin.from("messages").update({ read_at: new Date().toISOString() }).eq("user_id", me).eq("to_id", BOT).is("read_at", null); await nap(2200); if (Math.random() < .2) await say("", pick(["wk:lfg", "wk:bet", "wk:locked"])); else await say(botLine(String(b.text ?? ""))); })()); return { ok: true }; }
+  if (b.do === "post") { const { data, error } = await admin.from("posts").insert({ user_id: BOT, caption: "Test post from your practice friend. #lockedin", visibility: "friends" }).select("id").single(); if (error) return { error: error.message }; await notify(admin, BOT, { type: "post", id: data.id }); return { ok: true }; }
+  if (b.do === "like") { const { data: p } = await admin.from("posts").select("id").eq("user_id", me).order("created_at", { ascending: false }).limit(1).maybeSingle(); if (!p) return { error: "Post something first." }; await admin.from("post_likes").delete().eq("post_id", p.id).eq("user_id", BOT); await admin.from("push_log").delete().eq("key", `like:${p.id}:${BOT}`); await admin.from("post_likes").insert({ post_id: p.id, user_id: BOT }); await notify(admin, BOT, { type: "like", post: p.id }); return { ok: true }; }
+  return { error: "Unknown" };
 }
 
 Deno.serve(async (req) => {
@@ -250,6 +298,7 @@ Deno.serve(async (req) => {
     const { data: { user } } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null } };
     if (!user) return json({ error: "Please sign in again." }, 401);
     if (body.action === "test") return json({ sent: await sendTo(admin, [user.id], "test", { title: "Notifications are on", body: "This is what they look like. Lock in.", tag: "test" }) });
+    if (body.action === "bot") { const r = await bot(admin, user.id, body); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "notify") return json({ sent: await notify(admin, user.id, body) });
     return json({ error: "Unknown action" }, 400);
   } catch (e) { console.error(e); return json({ error: "Something went wrong." }, 500); }

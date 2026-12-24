@@ -413,7 +413,7 @@ Deno.serve(async (req) => {
       const ans = profile?.answers ?? {};
       if (body.mode === "script") { // words they can copy and send today
         const what = String(body.what ?? "").slice(0, 60), v = body.venture ?? {};
-        const text = await claude(FAST, `${RULES}\nYou write short, human messages for a small side hustle. Sound like a real person texting, not an ad. No hype, no fake claims, no made-up reviews or numbers. Leave [brackets] where they fill something in. Reply as JSON only: {"items":[{"label":"when to use it, max 6 words","text":"ready to copy"}],"tip":"one honest tip, max 20 words"} with 3 items.`,
+        const text = await claude(FAST, `${RULES}\nYou write short, human messages about a personal project or small side hustle. Sound like a real person texting, not an ad. No hype, no fake claims, no made-up reviews or numbers. Leave [brackets] where they fill something in. Reply as JSON only: {"items":[{"label":"when to use it, max 6 words","text":"ready to copy"}],"tip":"one honest tip, max 20 words"} with 3 items.`,
           [{ role: "user", content: `I need: ${what}. My hustle: ${JSON.stringify({ name: v.name, pitch: v.pitch, customer: v.customer, offer: v.offer }).slice(0, 900)}` }], 900, true);
         return json(parseJSON(text));
       }
@@ -424,9 +424,12 @@ Deno.serve(async (req) => {
       }
       const idea = String(body.idea ?? "").slice(0, 800);
       if (!idea) return json({ error: "Describe your idea first." }, 400);
-      const text = await claude(SMART, `${RULES}\nYou are also a practical small-business coach. Turn this person's idea into a clear, step-by-step launch plan sized to their time and budget. Be honest about risks. Legal only. Reply as JSON only:\n{"name":"short business name or title","pitch":"1 sentence","customer":"who pays","offer":"what exactly they sell and for how much","startup_cost":"$","time_per_week":"","first_money":"the fastest honest way to make the first $100","steps":[{"title":"","detail":"1-2 sentences"}],"week1":["5 to 7 concrete tasks for this week"],"tools":["free or cheap tools"],"risks":["2 to 4"],"metrics":["2 to 3 numbers to track"]} with 6 to 10 steps.`,
+      const pk = ["build", "school"].includes(body.kind) ? body.kind : "money", by = /^\d{4}-\d{2}-\d{2}$/.test(String(body.by ?? "")) ? body.by : "";
+      const text = pk !== "money" ? await claude(SMART, `${RULES}\nYou are also a practical project coach. Turn this ${pk === "school" ? "school or work project" : "thing they want to build"} into a clear step-by-step plan sized to their time${by ? " that ends by their date" : ""}. Start with the smallest useful version. If it is schoolwork, plan how THEY do it, never do the work for them. Legal only. Reply as JSON only:\n{"name":"keep their name for it, short","pitch":"1 sentence: what done looks like","time_per_week":"","steps":[{"title":"","detail":"1-2 sentences"}],"week1":["4 to 6 concrete tasks for this week"],"tools":["free or cheap tools"],"risks":["2 to 3 ways this usually stalls"],"learn":["4 short YouTube searches that would teach what they need, specific to this project"]} with 5 to 9 steps.`,
+        [{ role: "user", content: `Today is ${today}. My project: ${idea}. Finish by: ${by || "no date"}. Time per week: ${String(body.time ?? "not given").slice(0, 40)}.` }], 2200, true) : await claude(SMART, `${RULES}\nYou are also a practical small-business coach. Turn this person's idea into a clear, step-by-step launch plan sized to their time and budget. Be honest about risks. Legal only. Reply as JSON only:\n{"name":"short business name or title","pitch":"1 sentence","customer":"who pays","offer":"what exactly they sell and for how much","startup_cost":"$","time_per_week":"","first_money":"the fastest honest way to make the first $100","steps":[{"title":"","detail":"1-2 sentences"}],"week1":["5 to 7 concrete tasks for this week"],"tools":["free or cheap tools"],"risks":["2 to 4"],"metrics":["2 to 3 numbers to track"],"learn":["4 short YouTube searches that would teach what they need, specific to this project"]} with 6 to 10 steps.`,
         [{ role: "user", content: `About me: ${JSON.stringify(ans)}. My idea: ${idea}. Budget: ${String(body.budget ?? "not given")}. Time per week: ${String(body.time ?? "not given")}.` }], 2500, true);
-      const data = parseJSON(text);
+      const data = { ...parseJSON(text), kind: pk, ...(by ? { by } : {}) };
+      if (body.mode === "draft") return json({ plan: data }); // filling in a project that already exists
       const { data: row } = await admin.from("ventures").insert({ user_id: user.id, data, done: [] }).select().single();
       return json({ venture: row });
     }

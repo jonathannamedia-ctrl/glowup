@@ -95,3 +95,14 @@
 - Hustle money log, outreach counts and price calculator live inside `ventures.data` (`log`, `out`, `calc`).
 - iOS always writes "from Wakora Lab" under web notifications, so never title one "Wakora Lab".
 - Videos over 48 MB are re-recorded smaller on the phone (`shrinkVideo`), because Supabase free stops at 50 MB a file.
+
+## v5.1 (Dec 24 2026)
+- Alerts: the push function writes a row in `notes` per person, then pushes. If `push_subs.open_until` says the app is open on that phone, it waits 6 seconds for `got_at` and only pushes if the app didn't show the banner. App side: `nbBoot` (realtime + 15s poll), `nbShow` banner, `openNotes` list. Never put anything in `notes` from the client.
+- Mute one person: `push_prefs.prefs.mute = {uid: ["all"] | kinds}`, checked in `isOff` on the server. Every `sendTo` passes who it is from.
+- Settings: `openSet(page)`, pages in SETPG. A sheet opened from settings gets a "‹ Settings" bar and `closeSheet()` returns there. Use `shut()` when leaving for good (tab change, overlay, saving a profile).
+- Times per weekday: `answers.wakes` / `answers.beds` = {0..6, Sunday first}. Read with `wakeT(day)` / `bedT(day)`, never `answers.alarm` directly. `habT` shows the right time in the wake and bed habits.
+- Scroll: use `topNow()` instead of window.scrollTo when a page opens. iPhone ignores scrollTo while it's still gliding.
+- Hustle is called Projects now. Ids stay `hz*`, `sub === "hustle"`, table `ventures`. `data.kind` money|build|school, `data.st` on|pause|done, `tasks`, `leads`, `links`, `brief`, `by`, `learn`.
+- Money: `money_tx` (amt negative = spent, cat "Transfer" never counts), `money_set` (budgets, bills, goals). Project sales show up by themselves from `ventures.data.log`, don't copy them. Bank CSV is read on the phone, `ext` stops doubles, long digit runs are stripped from names. No Plaid.
+- Progress photos: `body_shots` + photos bucket `<uid>/body/`. Only the owner can read them. Never add AI scoring of bodies.
+- Practice friend: fixed account b07b07b0-..., no password, banned from sign in, founder only, action `bot` in the push function.
