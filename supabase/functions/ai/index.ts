@@ -10,7 +10,8 @@ const CORS = {
 const LIMITS: Record<string, number> = { plan: 3, scan: 6, coach: 30, checkin: 2, sleep: 5, business: 4, skin: 3, meals: 8, food: 12, foodfix: 40, routine: 15, mealplan: 3, voice: 30, journal: 10 }; // per user per day
 const DAY_CAP = Number(Deno.env.get("AI_DAY_CAP") ?? "1"); // dollars a day for the whole app, so one bad day can't drain the credit
 const SMART = "claude-haiku-5-5|medium"; // thinks a bit: plan, photos, check-in
-const FAST = "claude-haiku-5-5|low";    // quick: coach chat, typed food
+const FAST = "claude-haiku-5-5|low";    // quick: typed food, photos, tips
+const CHAT = "claude-haiku-5-5|none";   // coach chat: straight to the answer. Thinking is billed as output, and output is most of the cost
 
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -100,6 +101,7 @@ async function askAI(log: Log, google: boolean, model: string, system: string, m
   }
   const [id, effort] = model.split("|");
   const long = max > 4000; // whole plans: skip the thinking so it finishes before the server's time limit
+  const quiet = long || effort === "none";
   const stop = t0 + 140_000;
   for (let attempt = 0; ; attempt++) {
     let r: Response;
@@ -108,8 +110,8 @@ async function askAI(log: Log, google: boolean, model: string, system: string, m
         method: "POST", signal: AbortSignal.timeout(Math.max(1000, long ? stop - Date.now() : Math.min(45_000, stop - Date.now()))),
         headers: { "x-api-key": CLAUDE_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify({
-          model: id, max_tokens: long ? max * 2 : max * 2 + 2000, // room for thinking, which counts toward the limit
-          thinking: { type: long ? "disabled" : "adaptive" }, output_config: { effort }, system,
+          model: id, max_tokens: long ? max * 2 : quiet ? max : max * 2 + 2000, // room for thinking, which counts toward the limit
+          thinking: { type: quiet ? "disabled" : "adaptive" }, output_config: { effort: effort === "none" ? "low" : effort }, system,
           messages: messages.map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : m.content.map((p) => p.type === "image" ? { type: "image", source: { type: "base64", ...p.source } } : p) })),
         }),
       });
@@ -137,10 +139,15 @@ const ITEM = `{"name":"","amount":"e.g. 1 cup or 6 oz","grams":0,"cal":0,"protei
 const FOOD_SETUP = `Food setup: answers.diet_goal is what they want from food (Bulk, Lose fat, Maintain, Recomp, or for teens Build muscle / Eat better). answers.train_where, train_days, train_level and train_style say how they lift or if they don't. answers.cardio and cardio_type say how much cardio they do. answers.activity says how active the rest of their day is. Make the meals match: bulk = calorie dense, easy to eat, carbs around training; lose fat = high protein, high volume, filling, fewer liquid calories; maintain = balanced; someone who doesn't train still gets solid protein but smaller portions; someone doing a lot of cardio gets more carbs and fluids.`;
 const img = (b64: string, type = "image/jpeg"): Part => ({ type: "image", source: { media_type: type, data: b64 } });
 
-const BUILD = `Building their routine: only use what THIS person told you. Never assume a goal, a job, a gym or a sleep time they didn't mention. When they want help making or adding to a routine, ask ONE short question at a time and wait for the answer. Skip anything you already know. Good things to learn: what they most want to change, what their week looks like (work, school), when they wake and sleep, whether they train and where, food goals and any allergies. After 1 or 2 answers, start suggesting 1 to 3 small items that fit what they said, then ask the next question. Stop after about 5 questions. Quality over quantity: 5 to 8 items total is a full routine.
-To suggest items, put this on its own last line: ROUTINE: [{"text":"max 8 words","group":"Morning|Day|Night","note":"how to do it, max 16 words"}]
-The app turns that line into Add buttons, so don't list the same items in your message, don't mention the line, and don't say you added anything: they choose. Don't suggest what's already in their routine.
-When they tell you a lasting fact about themselves, also add a line: FACTS: {...} using only these keys, only for what they actually said, choices copied exactly: goals (array from: Build muscle, Lose fat, Clear skin, Fade dark marks, Fix my sleep, Fix under-eyes, Better hair, Better style, Whiter teeth, Better posture, More confidence), life (short text: what they're working on), schedule (short text: work, school), wake and bed (24h like "06:30"), train_where (Gym | Home only | Not training yet), train_days ("2" | "3" | "4" | "5"), train_level (New | Some | Experienced), diet_goal (Bulk | Lose fat | Maintain | Recomp), avoid (allergies and foods they won't eat), money (array from: Save more, Pay off debt, Stop impulse buying, Start a side hustle, Grow my income, Learn how money works), skin_type (Oily | Dry | Combination | Normal). FACTS goes before ROUTINE if both are there.`;
+const PLAIN = `Write like a text message: plain words only. No markdown at all: no asterisks, no bold, no headings, no tables. If you need a list, start each line with "- " and keep it to 4 lines. Default to 2 to 4 short sentences, 60 words max. Go longer only when they ask for detail or steps. Don't repeat what they said, don't recap, no intro and no sign-off.`;
+const BUILD = `Routine help: use only what THIS person told you. Never assume a goal, job, gym or sleep time. To build one, ask ONE short question at a time and skip what you know (what they want to change, their week, sleep times, training, food and allergies). After 1 or 2 answers suggest 1 to 3 small items, then ask the next question. Stop after about 5 questions. 5 to 8 items is a full routine.
+Only when suggesting new items, end with this line: ROUTINE: [{"text":"max 8 words","group":"Morning|Day|Night","note":"how, max 14 words"}]
+The app turns it into Add buttons, so don't list those items in your message or mention the line. Don't suggest what they already have.
+Only when they tell you a NEW lasting fact, add a line before it: FACTS: {...} with only these keys, choices copied exactly: goals (array: Build muscle, Lose fat, Clear skin, Fade dark marks, Fix my sleep, Fix under-eyes, Better hair, Better style, Whiter teeth, Better posture, More confidence), life (short text), schedule (short text), wake and bed ("06:30" 24h), train_where (Gym | Home only | Not training yet), train_days ("2" | "3" | "4" | "5"), train_level (New | Some | Experienced), diet_goal (Bulk | Lose fat | Maintain | Recomp), avoid (allergies, foods they won't eat), money (array: Save more, Pay off debt, Stop impulse buying, Start a side hustle, Grow my income, Learn how money works), skin_type (Oily | Dry | Combination | Normal).`;
+// markdown marks the model slips in anyway
+const plain = (t: string) => t.replace(/\*\*|__/g, "").replace(/^\s{0,3}#{1,6}\s+/gm, "").replace(/^\s*[*•]\s+/gm, "- ").replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, "$1$2").replace(/`+/g, "").replace(/\s*—\s*/g, ", ").replace(/\n{3,}/g, "\n\n");
+// only what a chat needs from their answers, not every setup field
+const brief = (a: Record<string, unknown> | null | undefined) => { const o: Record<string, unknown> = {}; for (const k of ["name", "age", "sex", "height", "weight", "goals", "life", "schedule", "wake", "bed", "alarm", "bedtime", "train_where", "train_days", "train_level", "train_style", "cardio", "diet_goal", "avoid", "budget", "money", "money_goal", "skin_type", "skin", "habits", "health"]) { const v = (a ?? {})[k]; if (v != null && v !== "" && !(Array.isArray(v) && !v.length)) o[k] = typeof v === "string" ? v.slice(0, 200) : v; } return JSON.stringify(o); };
 // split the coach's answer into what they read, the facts to keep, and the items to offer
 function readCoach(raw: string): { reply: string; facts: Record<string, unknown> | null } {
   let text = raw.trim(), facts: Record<string, unknown> | null = null, items = "";
@@ -149,7 +156,7 @@ function readCoach(raw: string): { reply: string; facts: Record<string, unknown>
   const fm = text.match(/\n?\**FACTS:\**\s*(\{[^{}]*\})/);
   if (fm) { text = text.replace(fm[0], ""); try { facts = JSON.parse(fm[1]); } catch { /* skip a broken line */ } }
   text = text.split("\n").filter((l) => !/^\**(ROUTINE|FACTS):/.test(l.trim())).join("\n").trim();
-  return { reply: (text || "Here's what I'd add.") + items, facts };
+  return { reply: (plain(text).trim() || "Here's what I'd add.") + items, facts };
 }
 
 const PLAN_SHAPE = `{
@@ -190,7 +197,7 @@ Deno.serve(async (req) => {
       if (body.ai && Date.now() - lastDiag > 20_000) { // no login needed here, so keep it tiny and rare
         lastDiag = Date.now();
         try { out.ai = (await claude(FAST, `Estimate the food. Reply as JSON only: {"items":[${ITEM}]}`, [{ role: "user", content: "2 eggs and a slice of buttered toast" }], 500, true)).slice(0, 600); } catch (e) { out.ai = "ERR " + (e instanceof Error ? e.message : String(e)); }
-        if (body.coach) try { out.coach = readCoach(await claude(FAST, `${RULES}\nAbout this person (their own answers): {"name":"Sam","age":"22"}\nTheir current plan: {"routine":[]}\n${BUILD}\nAnswer like a coach who knows them. Under 150 words.`, [{ role: "user", content: "Help me build my routine" }, { role: "assistant", content: "Let's do it. What do you most want to change right now?" }, { role: "user", content: "i wanna get stronger and stop waking up at noon. i lift at a gym like 3 days, i have class at 9 mon wed. allergic to peanuts" }], 900)); } catch (e) { out.coach = "ERR " + (e instanceof Error ? e.message : String(e)); }
+        if (body.coach) try { out.coach = readCoach(await claude(CHAT, `${RULES}\n${PLAIN}\nThis person: {"name":"Sam","age":"22"}\nTheir routine: none yet\n${BUILD}`, [{ role: "user", content: "Help me build my routine" }, { role: "assistant", content: "Let's do it. What do you most want to change right now?" }, { role: "user", content: "i wanna get stronger and stop waking up at noon. i lift at a gym like 3 days, i have class at 9 mon wed. allergic to peanuts" }], 600)); } catch (e) { out.coach = "ERR " + (e instanceof Error ? e.message : String(e)); }
         out.spent = spent; const { error } = await admin.rpc("ai_today"); out.costs = error ? error.message : "ok";
       }
       return json(out);
@@ -216,7 +223,7 @@ Deno.serve(async (req) => {
     if (st === "banned") return json({ error: "This account is banned." }, 403);
 
     const { data: profile } = await admin.from("profiles").select("*").eq("id", user.id).maybeSingle();
-    const about = profile?.answers ? `About this person (their own answers): ${JSON.stringify(profile.answers)}` : "No profile yet.";
+    const about = profile?.answers ? `About this person (their own answers): ${brief(profile.answers)}` : "No profile yet.";
 
     if (kind === "plan") {
       const answers = body.answers ?? {};
@@ -249,7 +256,7 @@ Deno.serve(async (req) => {
     if (kind === "meals") {
       const slot = String(body.slot ?? "Snacks").slice(0, 30);
       const have = (Array.isArray(body.have) ? body.have : []).slice(0, 60).map(String).join(", ");
-      const text = await claude(SMART, `${RULES}\n${about}\n${FOOD_SETUP}\nTheir daily targets: ${JSON.stringify(profile?.plan?.targets ?? {})}\nSuggest 4 NEW, easy ${slot.toLowerCase()} options for this person that fit their goals, appetite, budget and the foods they avoid. Do not repeat any of these: ${have || "none"}. Mix home-made and grab-and-go. Each needs prep_min, an ingredients list with amounts, carbs and fat grams, 2 to 4 short "how" steps, and a "buy" line naming a common place or ready-made swap. Reply as JSON only: {"meals":[{"name":"","desc":"","protein":30,"carbs":50,"fat":15,"cal":500,"prep_min":10,"ingredients":["1 cup rice"],"how":["step"],"buy":""}]}`,
+      const text = await claude(FAST, `${RULES}\n${about}\n${FOOD_SETUP}\nTheir daily targets: ${JSON.stringify(profile?.plan?.targets ?? {})}\nSuggest 4 NEW, easy ${slot.toLowerCase()} options for this person that fit their goals, appetite, budget and the foods they avoid. Do not repeat any of these: ${have || "none"}. Mix home-made and grab-and-go. Each needs prep_min, an ingredients list with amounts, carbs and fat grams, 2 to 4 short "how" steps, and a "buy" line naming a common place or ready-made swap. Reply as JSON only: {"meals":[{"name":"","desc":"","protein":30,"carbs":50,"fat":15,"cal":500,"prep_min":10,"ingredients":["1 cup rice"],"how":["step"],"buy":""}]}`,
         [{ role: "user", content: `More ${slot} ideas please.` }], 1500, true);
       return json(parseJSON(text));
     }
@@ -263,7 +270,7 @@ Deno.serve(async (req) => {
     if (kind === "routine") { // ideas for the routine, or how to do one thing better
       const have = (Array.isArray(body.have) ? body.have : []).slice(0, 40).map((x) => String(x).slice(0, 90));
       const text = body.mode === "ideas"
-        ? await claude(SMART, `${RULES}\n${about}\nSuggest 5 small daily habits for this person that they don't have yet. Tie each to a goal or problem they actually named (training, food, sleep, health, money, school or what they're building). Easy to start, checkable, under 30 minutes. No investment picks, no supplements. Already in their routine: ${JSON.stringify(have)}. Reply as JSON only: {"ideas":[{"text":"max 8 words","group":"Morning|Day|Night","note":"how to do it, max 16 words","why":"max 14 words, tied to their goal"}]}`, [{ role: "user", content: "What should I add?" }], 900, true)
+        ? await claude(FAST, `${RULES}\n${about}\nSuggest 5 small daily habits for this person that they don't have yet. Tie each to a goal or problem they actually named (training, food, sleep, health, money, school or what they're building). Easy to start, checkable, under 30 minutes. No investment picks, no supplements. Already in their routine: ${JSON.stringify(have)}. Reply as JSON only: {"ideas":[{"text":"max 8 words","group":"Morning|Day|Night","note":"how to do it, max 16 words","why":"max 14 words, tied to their goal"}]}`, [{ role: "user", content: "What should I add?" }], 900, true)
         : await claude(FAST, `${RULES}\n${about}\nThe person has one item in their daily routine. Make it specific and easy to stick to, without changing what they want to do. Reply as JSON only: {"better":"clearer name, max 9 words","how":"exactly how to do it and when, max 30 words","why":"max 16 words"}`, [{ role: "user", content: `Item (${String(body.group ?? "Day").slice(0, 10)}): ${String(body.item ?? "").slice(0, 120)}. Notes: ${String(body.note ?? "").slice(0, 240)}` }], 500, true);
       return json(parseJSON(text));
     }
@@ -303,7 +310,7 @@ Deno.serve(async (req) => {
         const from = new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10);
         const list = (js ?? []).filter((x) => x.day >= from).map((x) => ({ ...x, body: x.body.slice(0, 1500) }));
         if (!list.length) return json({ error: "Write at least one entry this week first." }, 400);
-        const text = await claude(SMART, `${RULES}\nYou read a person's own journal from the last week and hold up a mirror. Use only what they wrote, quote their own short phrases when useful, no diagnosis, no lecturing. ${care} Reply as JSON only: {"headline":"max 8 words","summary":"2-3 sentences","wins":["1-4"],"patterns":["1-3 things that repeat"],"question":"one good question to write about next","focus":"one small thing for next week","care":""}`,
+        const text = await claude(FAST, `${RULES}\nYou read a person's own journal from the last week and hold up a mirror. Use only what they wrote, quote their own short phrases when useful, no diagnosis, no lecturing. ${care} Reply as JSON only: {"headline":"max 8 words","summary":"2-3 sentences","wins":["1-4"],"patterns":["1-3 things that repeat"],"question":"one good question to write about next","focus":"one small thing for next week","care":""}`,
           [{ role: "user", content: `My entries: ${JSON.stringify(list)}` }], 1200, true);
         return json({ week: parseJSON(text) });
       }
@@ -313,7 +320,7 @@ Deno.serve(async (req) => {
         const text = await claude(FAST, `Clean up this journal entry: fix spelling, punctuation and paragraphs. Keep the person's own words, slang, swearing, tone and meaning. Don't add or remove ideas. Reply as JSON only: {"title":"max 6 words","body":""}`, [{ role: "user", content: entry }], 4000, true);
         return json(parseJSON(text));
       }
-      const text = await claude(SMART, `${RULES}\nThe person wrote a journal entry. React like a thoughtful friend who listens first: short, specific to what they wrote, no lecturing. ${care} Reply as JSON only: {"reply":"max 60 words","question":"one follow-up question","care":""}`, [{ role: "user", content: entry }], 600, true);
+      const text = await claude(FAST, `${RULES}\nThe person wrote a journal entry. React like a thoughtful friend who listens first: short, specific to what they wrote, no lecturing. ${care} Reply as JSON only: {"reply":"max 60 words","question":"one follow-up question","care":""}`, [{ role: "user", content: entry }], 600, true);
       return json(parseJSON(text));
     }
 
@@ -324,11 +331,14 @@ Deno.serve(async (req) => {
       let tid = String(body.thread ?? "");
       if (tid) { const { data: own } = await admin.from("chat_threads").select("id").eq("id", tid).eq("user_id", user.id).maybeSingle(); if (!own) tid = ""; }
       const isNew = !tid;
-      const { data: hist } = isNew ? { data: [] as { role: string; content: string }[] } : await admin.from("chat").select("role,content").eq("thread_id", tid).order("id", { ascending: false }).limit(16);
-      const past: Msg[] = (hist ?? []).reverse().map((m) => ({ role: m.role, content: m.content }));
-      const planBrief = profile?.plan ? JSON.stringify({ summary: profile.plan.summary, targets: profile.plan.targets, name: profile.plan.name, routine: profile.plan.habits, skincare: profile.plan.skincare, workouts: (profile.plan.workouts ?? []).map((w: { name?: string }) => w.name) }) : "none";
-      const raw = await claude(FAST, `${RULES}\n${about}\nTheir current plan: ${planBrief}\n${BUILD}\nAnswer like a coach who knows them. Keep it short and specific (under 150 words unless they ask for more). Use short lists when it helps.`,
-        [...past, { role: "user", content: msg }], 900);
+      const { data: hist } = isNew ? { data: [] as { role: string; content: string }[] } : await admin.from("chat").select("role,content").eq("thread_id", tid).order("id", { ascending: false }).limit(8);
+      const past: Msg[] = (hist ?? []).reverse().map((m) => ({ role: m.role, content: m.role === "assistant" ? plain(m.content).slice(0, 900) : m.content.slice(0, 700) }));
+      while (past.length && past[0].role === "assistant") past.shift();
+      const pl = profile?.plan ?? {}, tg = pl.targets ?? {};
+      const mine = (pl.habits ?? []).map((h: { group?: string; text?: string }) => `${h.group ?? "Day"}: ${h.text ?? ""}`).join("; ");
+      const extra = [tg.calories ? `${tg.calories} cal, ${tg.protein_g} g protein a day` : "", (pl.workouts ?? []).length ? "workouts: " + pl.workouts.map((w: { name?: string }) => w.name).join(", ") : "", pl.skincare && /skin|acne|face|spf|moistur|clean/i.test(msg) ? "skincare: " + JSON.stringify(pl.skincare).slice(0, 500) : ""].filter(Boolean).join(". ");
+      const raw = await claude(CHAT, `${RULES}\n${PLAIN}\nThis person: ${brief(profile?.answers)}\nTheir routine: ${mine || "none yet"}${extra ? "\nTheir plan: " + extra : ""}\n${BUILD}`,
+        [...past, { role: "user", content: msg }], 600);
       const { reply, facts } = readCoach(raw);
       const title = msg.replace(/\s+/g, " ").slice(0, 60);
       if (isNew) { const { data: th } = await admin.from("chat_threads").insert({ user_id: user.id, title }).select("id").single(); tid = th?.id ?? ""; }
@@ -339,7 +349,7 @@ Deno.serve(async (req) => {
 
     if (kind === "sleep") {
       const ans = body.answers ?? profile?.answers ?? {};
-      const text = await claude(SMART, `${RULES}\nYou suggest a realistic sleep window for this person. Consider their age (teens need 8 to 10 hours, adults 7 to 9), their fixed commitments, their goals and anything in their note. Prefer a consistent wake time every day. Reply as JSON only:\n{"wake":"6:30 AM","bed":"10:30 PM","sleep_hours":8,"why":"1-2 sentences tied to their life","tips":["3 short tips to make it stick"]}`,
+      const text = await claude(FAST, `${RULES}\nYou suggest a realistic sleep window for this person. Consider their age (teens need 8 to 10 hours, adults 7 to 9), their fixed commitments, their goals and anything in their note. Prefer a consistent wake time every day. Reply as JSON only:\n{"wake":"6:30 AM","bed":"10:30 PM","sleep_hours":8,"why":"1-2 sentences tied to their life","tips":["3 short tips to make it stick"]}`,
         [{ role: "user", content: `About me: ${JSON.stringify(ans)}. ${body.note ? "Right now: " + String(body.note).slice(0, 500) : ""}` }], 700, true);
       return json({ sleep: parseJSON(text) });
     }
@@ -367,8 +377,8 @@ Deno.serve(async (req) => {
       const content: Part[] = [];
       if (body.image) content.push(img(body.image, body.type));
       content.push({ type: "text", text: `Weekly check-in. Weight today: ${lb ?? "not given"}. Recent weights: ${JSON.stringify(ws ?? [])}. Last feedback: ${JSON.stringify(prev ?? [])}. ${body.note ? "Their note: " + String(body.note).slice(0, 500) : ""}` });
-      const feedback = await claude(SMART, `${RULES}\n${about}\nGive a weekly check-in review: what improved, what to tighten this week (max 3 actions), and whether their weight trend matches their goal. If there is a photo, comment only on things they control (skin, grooming, posture, lighting for progress photos), never rate their looks. Under 180 words.`,
-        [{ role: "user", content }], 900);
+      const feedback = await claude(SMART, `${RULES}\n${about}\nGive a weekly check-in review: what improved, what to tighten this week (max 3 actions), and whether their weight trend matches their goal. If there is a photo, comment only on things they control (skin, grooming, posture, lighting for progress photos), never rate their looks. Plain text only: no asterisks, no bold, no headings. Under 120 words.`,
+        [{ role: "user", content }], 700).then(plain);
       if (lb) await admin.from("weights").upsert({ user_id: user.id, day: today, lb });
       const { data: row } = await admin.from("checkins").insert({ user_id: user.id, day: today, lb, photo_path: body.photo_path ?? null, feedback }).select().single();
       return json({ checkin: row });
