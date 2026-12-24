@@ -2,7 +2,7 @@
 // Actions:
 //   vapid  -> { key } public key for subscribing (makes the key pair on first use; private key never leaves the DB)
 //   notify -> { type, ... } a signed-in user tells us something happened; we verify it in the DB, then notify the right people
-//   cron   -> evening nudges (called every 30 min by pg_cron; only acts inside each person's window, once a day)
+//   cron   -> evening nudges + the 9 AM "missed a day" alert to circles (called every 30 min by pg_cron; only acts inside each person's window, once a day)
 //   place  -> { token, ev: arrive|leave, late } or GET ?place=TOKEN&e=arrive (from an iPhone Shortcuts automation). The token is the key.
 //   test   -> sends a test notification to the caller's own devices
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -176,9 +176,29 @@ async function place(admin: DB, token: string, ev: string, late: boolean) {
 // evening nudge: 2 hours to 1.5 hours before each person's lights-out, in their own time zone
 function localParts(tz: string) { try { const f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()); const g = (k: string) => f.find((x) => x.type === k)!.value; return { d: `${g("year")}-${g("month")}-${g("day")}`, min: +g("hour") * 60 + +g("minute") }; } catch { return null; } }
 function bedMin(s: string) { const m = String(s ?? "").match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i); if (!m) return 22 * 60 + 30; let h = +m[1] % 12; if (!m[3]) h = +m[1]; else if (/pm/i.test(m[3])) h += 12; return h * 60 + +m[2]; }
+const addDays = (d: string, n: number) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+type Mem = { circle_id: string; user_id: string; share: Record<string, boolean> | null; joined_at: string };
+// who the 9 AM alert is about: missed yesterday (under 80%), was in the circle before it, and hasn't gone quiet for 3 days
+export function isMiss(total: number, done: number[], minutes: number) { return minutes >= 540 && minutes < 600 && total > 0 && done[0] < Math.max(1, Math.ceil(total * 0.8)) && done.some((n) => n > 0); }
+export function missCircles(ms: Mem[], y: string) { return ms.filter((m) => m.share?.missed !== false && String(m.joined_at).slice(0, 10) < y).map((m) => m.circle_id); }
+async function missed(admin: DB, tz: Map<string, string>, all: Mem[]) {
+  let sent = 0;
+  for (const uid of new Set(all.map((m) => m.user_id))) try {
+    const lp = localParts(tz.get(uid) || "America/Los_Angeles"); if (!lp || lp.min < 540 || lp.min >= 600) continue;
+    const y = addDays(lp.d, -1), cids = missCircles(all.filter((m) => m.user_id === uid), y); if (!cids.length) continue;
+    const { data: pr } = await admin.from("profiles").select("plan").eq("id", uid).maybeSingle();
+    const total = ((pr?.plan?.habits) ?? []).length; if (!total) continue;
+    const done = await Promise.all([y, addDays(y, -1), addDays(y, -2)].map(async (d) => { const { data, error } = await admin.rpc("day_done", { uid, d }); if (error) throw error; return data ?? 0; }));
+    if (!isMiss(total, done, lp.min) || !await once(admin, `missed:${uid}:${y}`)) continue;
+    const to = all.filter((m) => cids.includes(m.circle_id) && m.user_id !== uid).map((m) => m.user_id);
+    sent += await sendTo(admin, to, "missed", { title: `${await nameOf(admin, uid)} missed a day`, body: `${done[0]} of ${total} done yesterday. Go check on them.`, tag: "missed-" + uid, url: APP + "#circle=" + cids[0] });
+  } catch (e) { console.error("missed", String(e)); }
+  return sent;
+}
 async function cron(admin: DB) {
   const { data: subs } = await admin.from("push_subs").select("user_id,tz");
-  const seen = new Set<string>(); let sent = 0;
+  const { data: cm } = await admin.from("circle_members").select("circle_id,user_id,share,joined_at"), all = (cm ?? []) as Mem[];
+  const seen = new Set<string>(); let sent = await missed(admin, new Map((subs ?? []).map((s: { user_id: string; tz: string }) => [s.user_id, s.tz])), all);
   for (const s of subs ?? []) {
     if (seen.has(s.user_id)) continue; seen.add(s.user_id);
     const lp = localParts(s.tz || "America/Los_Angeles"); if (!lp) continue;
@@ -196,7 +216,8 @@ async function cron(admin: DB) {
     const note = st > 0 ? { title: `Your ${st}-day streak is on the line`, body: `${done ?? 0} of ${total} done. Two hours till lights out. Finish it.` }
       : (done ?? 0) === 0 ? { title: "Nothing checked off yet", body: "Two hours till lights out. Knock out one thing right now." }
       : { title: `${done} of ${total} done`, body: "Close it out before lights out." };
-    sent += await sendTo(admin, [s.user_id], "nudge", { ...note, tag: "nudge" });
+    const told = all.some((m) => m.user_id === s.user_id && m.share?.missed !== false && all.some((x) => x.circle_id === m.circle_id && x.user_id !== s.user_id));
+    sent += await sendTo(admin, [s.user_id], "nudge", { ...note, body: note.body + (told ? " Miss it and your circle finds out at 9 AM." : ""), tag: "nudge" });
   }
   return sent;
 }
