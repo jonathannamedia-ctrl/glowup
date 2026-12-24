@@ -144,7 +144,14 @@ async function askAI(log: Log, google: boolean, model: string, system: string, m
     throw new Error("The AI couldn't handle that one. Try again.");
   }
 }
-let lastDiag = 0;
+// one KLIPY search; the self-check and the app use the same call
+const klipy = (k: string, q: string, pos = "") => {
+  const words = k === "meme" ? (q ? q + " meme" : "meme") : q;
+  const u = new URL("https://api.klipy.com/v2/" + (words ? "search" : "featured"));
+  Object.entries({ key: KLIPY, limit: "24", contentfilter: "high", media_filter: "tinygif,mediumgif,gif,nanogif,tinygif_transparent,gif_transparent", client_key: "wakora", ...(words ? { q: words } : {}), ...(k === "sticker" ? { searchfilter: "sticker" } : {}), ...(pos ? { pos } : {}) }).forEach(([a, b]) => u.searchParams.set(a, b));
+  return fetch(u, { signal: AbortSignal.timeout(8000) });
+};
+let lastDiag = 0, gifDiag: { at: number; out: unknown } | null = null;
 const parseJSON = (t: string) => { const m = t.match(/\{[\s\S]*\}/); return JSON.parse(m ? m[0] : t); };
 const snd = (b64: string, type = "audio/wav"): Part => ({ type: "image", source: { media_type: type, data: b64 } }); // Gemini takes audio the same way as images
 const ITEM = `{"name":"","amount":"e.g. 1 cup or 6 oz","grams":0,"cal":0,"protein":0,"carbs":0,"fat":0}`;
@@ -206,6 +213,10 @@ Deno.serve(async (req) => {
       const out: Record<string, unknown> = { secret: secret ? secret.slice(0, 7) + "…" : "missing", claude: !!CLAUDE_KEY, google: GOOGLE_ON };
       try { const { error } = await admin.from("ai_usage").select("count").limit(1); out.db = error ? error.message : "ok"; } catch (e) { out.db = String(e); }
       try { const { error } = await admin.auth.getUser("bad.token.x"); out.auth = error ? error.message : "ok"; } catch (e) { out.auth = String(e); }
+      if (body.gifs) { // same fixed searches, at most every 10 minutes, so nobody can burn the hourly limit from here
+        if (!gifDiag || Date.now() - gifDiag.at > 600_000) { const g: Record<string, unknown> = {}; gifDiag = { at: Date.now(), out: g };
+          for (const [k, q] of [["gif", "lets go"], ["meme", "gym"]]) try { const r = await klipy(k, q); if (!r.ok) { g[k] = "ERR " + r.status; continue; } const raw = await r.json(), L = gifList(raw); g[k] = { got: raw?.results?.length ?? 0, usable: L.items.length, more: !!L.next, first: L.items[0] ?? raw?.results?.[0]?.media_formats ?? Object.keys(raw ?? {}) }; } catch (e) { g[k] = "ERR " + (e instanceof Error ? e.name : "?"); } }
+        out.gifs = gifDiag.out; return json(out); }
       if (body.pics) try { const sh = sheet(Uint8Array.from(atob(TESTGIF), (c) => c.charCodeAt(0)), GifReader, jpeg); out.pics = typeof sh === "string" ? sh : "ok " + sh.length; out.klipy = !!KLIPY;
         if (typeof sh !== "string" && body.ai && Date.now() - lastDiag > 20_000) { lastDiag = Date.now(); out.sticker = await claude(FAST, STICKER_RULES, [{ role: "user", content: [img(btoa(String.fromCharCode(...sh)), "image/jpeg"), { type: "text", text: "Check this sticker." }] }], 300, true); out.spent = spent; return json(out); } } catch (e) { out.pics = "ERR " + (e instanceof Error ? e.message : String(e)); }
       if (body.ai && Date.now() - lastDiag > 20_000) { // no login needed here, so keep it tiny and rare
@@ -233,10 +244,7 @@ Deno.serve(async (req) => {
       const q = String(body.q ?? "").trim().slice(0, 60), k = ["gif", "sticker", "meme"].includes(body.kind) ? body.kind : "gif", pos = String(body.pos ?? "").replace(/[^A-Za-z0-9=_-]/g, "").slice(0, 60);
       const key = [k, q.toLowerCase(), pos].join("|"), hit = GIFS.get(key);
       if (hit && Date.now() - hit.at < 600_000) return json(hit.data);
-      const words = k === "meme" ? (q ? q + " meme" : "meme") : q;
-      const u = new URL("https://api.klipy.com/v2/" + (words ? "search" : "featured"));
-      Object.entries({ key: KLIPY, limit: "24", contentfilter: "high", media_filter: "tinygif,mediumgif,gif,nanogif,tinygif_transparent,gif_transparent", client_key: "wakora", ...(words ? { q: words } : {}), ...(k === "sticker" ? { searchfilter: "sticker" } : {}), ...(pos ? { pos } : {}) }).forEach(([a, b]) => u.searchParams.set(a, b));
-      const r = await fetch(u, { signal: AbortSignal.timeout(8000) });
+      const r = await klipy(k, q, pos);
       if (!r.ok) { console.error("klipy", r.status, (await r.text()).slice(0, 200)); return json({ error: "GIF search is having a moment. Try again in a minute." }, 502); }
       const data = gifList(await r.json()); if (GIFS.size > 200) GIFS.clear(); GIFS.set(key, { at: Date.now(), data });
       admin.from("ai_usage").upsert({ user_id: user.id, day: today, kind, count: n + 1 }).then(() => {});
