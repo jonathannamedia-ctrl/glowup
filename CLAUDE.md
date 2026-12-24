@@ -80,3 +80,18 @@
 - Privacy is enforced in SQL: `people(ids)`, `find_people(q)`, `global_board(d)`. Private people come back with `locked: true`. Never read social_profiles directly for other people. The `social` bucket only opens files whose post or story you can see.
 - Coach: CHAT = no hidden thinking, last 8 messages, short brief instead of the whole profile. `plain()` strips markdown on the server, `plainTxt()` in the app.
 - Tour: TOUR array, offered once after signup, Settings > Take the tour.
+
+## v5.0 (Dec 23 2026)
+- Home = 4 segments (My day, Feed, Circles, Ranks). There is no Social tab anymore: `go("social")` opens Home on the right segment. Checklist shows one part of the day at a time plus Quests. Food, water and sleep cards live in `#vault` and move into a sheet when their tile is tapped (`vaultSheet`), `openSheet` moves them back.
+- XP is always recounted from real days (`xpDay`, `xpAll`), never stored as truth. `social_profiles.xp` is only a copy for other people. Quests done are in the day's data as `q`, today's three as `qs`; `hy` likes/comments, `sh` posted, `hz` hustle move, `sp` spot.
+- Top right avatar = the one profile (banner, bio, gender, goals, badges). Settings is the gear inside it.
+- `supabase/v5.sql`: profile columns, stickers, messages, spots, att_guard, wider mod_text. Test: PGlite script pattern in earlier notes.
+- `att` on comments and messages: `wk:name` built in, `gif:url` KLIPY only, `st:id` checked sticker. The database refuses anything else.
+- Stickers: the `ai` function checks the picture (`pics.ts` makes a grid of the most different GIF frames), then the SERVER saves it to `stickers/` where members can't write. Unsure = refused.
+- GIF search needs the `KLIPY_KEY` secret in Supabase. Without it the tabs say so.
+- Messages: friends only, both 18+, enforced by `can_dm`. Polled every 4s in a thread, 45s otherwise. The founder only sees a message if the person who got it reports it.
+- Face ID lock = a passkey on the device (`gu_lock`). It is a screen lock, not a second password.
+- Journal check-ins are normal entries with kind `checkin` and lines "Best part:", "Got in the way:", "For tomorrow:".
+- Hustle money log, outreach counts and price calculator live inside `ventures.data` (`log`, `out`, `calc`).
+- iOS always writes "from Wakora Lab" under web notifications, so never title one "Wakora Lab".
+- Videos over 48 MB are re-recorded smaller on the phone (`shrinkVideo`), because Supabase free stops at 50 MB a file.

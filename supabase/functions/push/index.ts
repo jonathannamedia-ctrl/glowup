@@ -155,6 +155,17 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
     let to: string[] = []; for (const c of cids) to = to.concat(await circleMates(admin, c, me));
     return sendTo(admin, to, "circle", { title: `${await who()} locked in today`, body: "Your move.", tag: "locked-" + me, url: APP });
   }
+  if (t === "dm") { // the message has to exist, be theirs and be fresh
+    const { data: m } = await admin.from("messages").select("id,to_id,body,att,created_at").eq("id", String(b.id ?? "")).eq("user_id", me).maybeSingle();
+    if (!m || Date.now() - new Date(m.created_at).getTime() > 300_000 || !await once(admin, "dm:" + m.id)) return 0;
+    return sendTo(admin, [m.to_id], "dm", { title: await who(), body: m.body ? String(m.body).slice(0, 140) : String(m.att ?? "").startsWith("gif:") ? "Sent a GIF" : "Sent a sticker", tag: "dm-" + me.slice(0, 20), url: APP + "#dm=" + me });
+  }
+  if (t === "spot") {
+    const { data: s } = await admin.from("spots").select("label,note,at").eq("user_id", me).maybeSingle();
+    if (!s || Date.now() - new Date(s.at).getTime() > 300_000 || !await once(admin, `spot:${me}:${Math.floor(new Date(s.at).getTime() / 600_000)}`)) return 0; // one alert per 10 minutes
+    const { data: to } = await admin.rpc("spot_to", { u: me });
+    return sendTo(admin, to ?? [], "places", { title: `${await who()} is at ${s.label}`, body: s.note || "Pull up or lock in too.", tag: "spot-" + me.slice(0, 20), url: APP });
+  }
   if (t === "joined") {
     const { data: m } = await admin.from("members").select("invited_by,member_no").eq("id", me).maybeSingle();
     if (!m?.invited_by || !await once(admin, "joined:" + me)) return 0;
@@ -196,6 +207,7 @@ async function missed(admin: DB, tz: Map<string, string>, all: Mem[]) {
   return sent;
 }
 async function cron(admin: DB) {
+  await admin.from("spots").delete().lt("until", new Date().toISOString()); // where someone was is gone once it runs out
   const { data: subs } = await admin.from("push_subs").select("user_id,tz");
   const { data: cm } = await admin.from("circle_members").select("circle_id,user_id,share,joined_at"), all = (cm ?? []) as Mem[];
   const seen = new Set<string>(); let sent = await missed(admin, new Map((subs ?? []).map((s: { user_id: string; tz: string }) => [s.user_id, s.tz])), all);
@@ -237,7 +249,7 @@ Deno.serve(async (req) => {
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: { user } } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null } };
     if (!user) return json({ error: "Please sign in again." }, 401);
-    if (body.action === "test") return json({ sent: await sendTo(admin, [user.id], "test", { title: "Wakora Lab", body: "Notifications are on. Lock in.", tag: "test" }) });
+    if (body.action === "test") return json({ sent: await sendTo(admin, [user.id], "test", { title: "Notifications are on", body: "This is what they look like. Lock in.", tag: "test" }) });
     if (body.action === "notify") return json({ sent: await notify(admin, user.id, body) });
     return json({ error: "Unknown action" }, 400);
   } catch (e) { console.error(e); return json({ error: "Something went wrong." }, 500); }
