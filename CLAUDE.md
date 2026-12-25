@@ -106,3 +106,9 @@
 - Money: `money_tx` (amt negative = spent, cat "Transfer" never counts), `money_set` (budgets, bills, goals). Project sales show up by themselves from `ventures.data.log`, don't copy them. Bank CSV is read on the phone, `ext` stops doubles, long digit runs are stripped from names. No Plaid.
 - Progress photos: `body_shots` + photos bucket `<uid>/body/`. Only the owner can read them. Never add AI scoring of bodies.
 - Practice friend: fixed account b07b07b0-..., no password, banned from sign in, founder only, action `bot` in the push function.
+
+## v5.2 (Dec 24 2026): short setup, 2-3 sets
+- New users answer name + age, one main goal (`answers.main`) and wake time. Bed = wake minus 8 hours. That fills only the sleep habits. Everything else is one tap on Home (`ONE`, `data-one`, `applySec`) or 1 to 2 screens.
+- STEPS flags: `x: 1` = extra question, only shown when editing a part that's already set up (`ob.full`). `need: 1` = only when we don't have it (height and weight, for calories). Keep the first pass to one screen per part.
+- `answers.skin_flags` (allergy, prescription, pregnancy) is asked whenever they pick acne, marks or texture. With a flag, `tailorSkin` and the AI leave out acids, retinoids and benzoyl peroxide. Never remove this check.
+- Sets: 2 to 3 per exercise by default. `cap3` runs once per old plan (`plan.s3`) and on AI plans. People change sets with the stepper on Plan > Training, never cap those.
