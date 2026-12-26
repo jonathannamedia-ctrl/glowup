@@ -112,3 +112,10 @@
 - STEPS flags: `x: 1` = extra question, only shown when editing a part that's already set up (`ob.full`). `need: 1` = only when we don't have it (height and weight, for calories). Keep the first pass to one screen per part.
 - `answers.skin_flags` (allergy, prescription, pregnancy) is asked whenever they pick acne, marks or texture. With a flag, `tailorSkin` and the AI leave out acids, retinoids and benzoyl peroxide. Never remove this check.
 - Sets: 2 to 3 per exercise by default. `cap3` runs once per old plan (`plan.s3`) and on AI plans. People change sets with the stepper on Plan > Training, never cap those.
+
+## v5.3 (Dec 25 2026): linked accounts, money coach, four stops, lock-in timer
+- Money = Month, Accounts, Coach, Plan. `BK` holds linked accounts (Plaid, read-only, `bank` edge function), typed ones live in `money_set.data.acc`. Login tokens are sealed in `bank_items`, which only the server can read. Needs PLAID_CLIENT_ID and PLAID_SECRET in Supabase secrets (he pastes them). BANK_CAP = 10 logins total.
+- Coach = AI action `money`, gets `mcNums()` only. Never stock picks.
+- Home "four stops" card (`drawStops`): day.one, day.mid, day.lk or gym, day.od. Use real hours (`dsNow`), not `nowDay()`, which is shifted 4 hours.
+- Lock-in timer: table `locks`, `locks_now()` shows friends. Runs on the clock.
+- Website source is `site/`, uploaded by hand to the Cloudflare Worker "wakora".
