@@ -72,7 +72,7 @@ async function sync(admin: DB, secret: string, it: J) {
 }
 const NICE: Record<string, string> = { ITEM_LOGIN_REQUIRED: "Your bank wants you to sign in again.", PRODUCT_NOT_READY: "Your bank is still sending it over. Give it a minute.", INSTITUTION_DOWN: "Your bank isn't answering right now.", INSTITUTION_NOT_RESPONDING: "Your bank isn't answering right now." };
 
-if (import.meta.main) Deno.serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
     let secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""; if (!secret) { try { secret = String(Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"))[0] ?? ""); } catch { secret = ""; } }

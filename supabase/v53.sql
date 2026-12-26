@@ -33,6 +33,7 @@ create table if not exists public.locks (
 create index if not exists locks_u on public.locks(user_id, started_at desc);
 alter table public.locks enable row level security;
 revoke all on public.locks from anon; grant select, insert, update, delete on public.locks to authenticated;
+grant all on public.bank_items, public.bank_links, public.bank_accts, public.bank_hold, public.locks to service_role;
 drop policy if exists lk_own on public.locks; create policy lk_own on public.locks for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid() and ends_at <= started_at + interval '3 hours' and started_at between now() - interval '2 days' and now() + interval '5 minutes');
 create or replace function public.locks_now() returns json language sql stable security definer set search_path = public as $$
   select coalesce(json_agg(json_build_object('id', l.id, 'uid', l.user_id, 'what', l.what, 'mins', l.mins, 'ends', l.ends_at) order by l.ends_at desc), '[]'::json) from locks l
