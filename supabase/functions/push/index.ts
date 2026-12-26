@@ -165,6 +165,13 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
     if (!p || !await once(admin, `sign:${b.pact}:${me}`)) return 0;
     return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: short(p.title, 40), body: `${await who()} signed the pact.`, tag: "pact-" + b.pact, url: APP + "#circle=" + p.circle_id }, me);
   }
+  if (t === "lock") { // someone started a lock-in timer
+    const { data: l } = await admin.from("locks").select("id,what,mins,ends_at,quiet,done").eq("id", b.id).eq("user_id", me).maybeSingle();
+    if (!l || l.quiet || l.done !== null || Date.parse(l.ends_at) < Date.now() || !await once(admin, `lock:${me}:${Math.floor(Date.now() / 108e5)}`)) return 0; // at most one every 3 hours
+    const { data: ms } = await admin.from("circle_members").select("circle_id").eq("user_id", me);
+    let to: string[] = []; for (const c of ms ?? []) to = to.concat(await circleMates(admin, c.circle_id, me));
+    return sendTo(admin, to, "circle", { title: `${await who()} is locking in for ${l.mins} min`, body: `${short(l.what, 40)}. Join them?`, tag: "lock-" + me, url: APP + "#lock" }, me);
+  }
   if (t === "locked") {
     if (!isDay(b.d)) return 0;
     const { data: pr } = await admin.from("profiles").select("plan").eq("id", me).maybeSingle();
@@ -232,12 +239,18 @@ async function cron(admin: DB) {
   await admin.from("notes").delete().lt("created_at", new Date(Date.now() - 14 * 864e5).toISOString());
   const { data: subs } = await admin.from("push_subs").select("user_id,tz");
   const { data: cm } = await admin.from("circle_members").select("circle_id,user_id,share,joined_at"), all = (cm ?? []) as Mem[];
+  { const { data: ended } = await admin.from("locks").select("id,user_id,what,mins").is("done", null).lt("ends_at", new Date().toISOString()).gt("ends_at", new Date(Date.now() - 35 * 6e4).toISOString());
+    for (const l of ended ?? []) if (await once(admin, `lockend:${l.id}`)) await sendTo(admin, [l.user_id], "stops", { title: `${l.mins} minutes done`, body: `${short(l.what, 40)}. Did you do it?`, tag: "lockend", url: APP + "#lock" }); }
   const seen = new Set<string>(); let sent = await missed(admin, new Map((subs ?? []).map((s: { user_id: string; tz: string }) => [s.user_id, s.tz])), all);
   for (const s of subs ?? []) {
     if (seen.has(s.user_id)) continue; seen.add(s.user_id);
     const lp = localParts(s.tz || "America/Los_Angeles"); if (!lp) continue;
     const { data: pr } = await admin.from("profiles").select("plan,answers").eq("id", s.user_id).maybeSingle();
     const total = ((pr?.plan?.habits) ?? []).length; if (!total) continue;
+    const stop = lp.min >= 720 && lp.min < 750 ? "mid" : lp.min >= 1020 && lp.min < 1050 ? "eve" : ""; // two daytime check-ins, skipped when they already did that one
+    if (stop) { const { data: dr } = await admin.from("days").select("data").eq("user_id", s.user_id).eq("day", lp.d).maybeSingle(), r = (dr?.data ?? {}) as Record<string, unknown>;
+      if (!(stop === "mid" ? r.mid : r.lk || r.gym) && await once(admin, `${stop}:${s.user_id}:${lp.d}`)) { const one = String(r.one ?? "").slice(0, 60);
+        sent += await sendTo(admin, [s.user_id], "stops", stop === "mid" ? { title: "Halfway through. How's it going?", body: one ? `Your one thing: ${one}` : "One tap and you're back to your day.", tag: "stops" } : { title: "Got 25 minutes?", body: one ? `Lock in on: ${one}` : "Start a timer and get one thing done.", tag: "stops", url: APP + "#lock" }); } }
     const wd = new Date(lp.d + "T12:00:00Z").getUTCDay();
     let bed = bedMin(pr?.answers?.beds?.[wd] || pr?.plan?.targets?.bed || pr?.answers?.bedtime || pr?.answers?.bed);
     let diff = bed - lp.min; if (diff < -600) diff += 1440;
