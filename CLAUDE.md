@@ -119,3 +119,6 @@
 - Home "four stops" card (`drawStops`): day.one, day.mid, day.lk or gym, day.od. Use real hours (`dsNow`), not `nowDay()`, which is shifted 4 hours.
 - Lock-in timer: table `locks`, `locks_now()` shows friends. Runs on the clock.
 - Website source is `site/`, uploaded by hand to the Cloudflare Worker "wakora".
+
+## v5.4 (room to breathe)
+Spacing lives in one override block at the very end of the styles in index.html ("v5.4: room to breathe"). Keep it last. Side padding is 20px on `.screen` and `.view`; full-width rows use -20px margins. Home hero is unboxed with a centered ring. New screens: no borders on cards, 24px card padding, 44px between sections, 14px between tiles.
