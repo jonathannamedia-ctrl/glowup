@@ -72,12 +72,16 @@ async function sync(admin: DB, secret: string, it: J) {
 }
 const NICE: Record<string, string> = { ITEM_LOGIN_REQUIRED: "Your bank wants you to sign in again.", PRODUCT_NOT_READY: "Your bank is still sending it over. Give it a minute.", INSTITUTION_DOWN: "Your bank isn't answering right now.", INSTITUTION_NOT_RESPONDING: "Your bank isn't answering right now." };
 
+// asks Plaid for a sign-in page of each kind and throws it away: proves the keys work. Kept 5 minutes so nobody can hammer it
+let pinged: { at: number; r: J } | null = null;
+async function ping() { if (pinged && Date.now() - pinged.at < 3e5) return pinged.r; const r: J = {}; for (const [k, products] of [["bank", ["transactions"]], ["invest", ["investments"]]] as const) { try { const x = await plaid("/link/token/create", { client_name: "Wakora Lab", language: "en", country_codes: ["US"], user: { client_user_id: "diag" }, products, hosted_link: { completion_redirect_uri: DONE, url_lifetime_seconds: 60 } }); r[k] = x.hosted_link_url ? "ok" : "no page"; } catch (e) { r[k] = e instanceof PlaidError ? e.code : "no answer"; } } pinged = { at: Date.now(), r }; return r; }
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
     let secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""; if (!secret) { try { secret = String(Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"))[0] ?? ""); } catch { secret = ""; } }
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, secret, { auth: { persistSession: false } }), body = await req.json().catch(() => ({}));
-    if (body.action === "diag") { const t = await seal(secret, "ok"); const { error } = await admin.from("bank_items").select("id").limit(1); return json({ keys: !!(CID && SEC), env: ENV, cap: CAP, box: await open(secret, t) === "ok", table: !error }); }
+    if (body.action === "diag") { const t = await seal(secret, "ok"); const { error } = await admin.from("bank_items").select("id").limit(1); return json({ keys: !!(CID && SEC), env: ENV, cap: CAP, box: await open(secret, t) === "ok", table: !error, plaid: CID && SEC ? await ping() : null }); }
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, ""), { data: { user } } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null } };
     if (!user) return json({ error: "Please sign in again." }, 401);
     const on = !!(CID && SEC), all = async () => ((await admin.from("bank_items").select("*").eq("user_id", user.id).not("token", "is", null)).data ?? []) as J[];
