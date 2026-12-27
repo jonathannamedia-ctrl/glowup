@@ -122,3 +122,11 @@
 
 ## v5.4 (room to breathe)
 Spacing lives in one override block at the very end of the styles in index.html ("v5.4: room to breathe"). Keep it last. Side padding is 20px on `.screen` and `.view`; full-width rows use -20px margins. Home hero is unboxed with a centered ring. New screens: no borders on cards, 24px card padding, 44px between sections, 14px between tiles.
+
+## v5.5
+- Habits can carry `days` (0 = Sunday). Always count with `habitsOn(k)`, `N(k)`, `LOCK(k)`, never `habits().length`, unless you mean the whole routine. A weekday with nothing planned is a rest day and the streak skips it. Server side: `hab_on`, `day_total`, `day_done`, `day_ok` in `supabase/v55.sql`.
+- Reset: `openReset()` asks 9 questions, `rzBuild()` calls ai `routine` mode `build` (falls back to `rzLocal`), `rzPatch()`/`rzApply()` save it. `plan.next` starts it tomorrow, `plan.prev` is the undo.
+- Ranks: streak, then best streak. Same order in `global_board`. View choice in localStorage `gu_lbv`.
+- Pull to refresh: `ptrOn(host, scrollTop, movingEl)` and `refreshAll()`. It also picks up a new app version.
+- Videos: never add `muted` to a post video. Shrinking must be started with `primeVideo()` inside the tap, or iPhone drops the sound.
+- New SQL functions need their grant checked on the live database. The v5 DM grants never applied and messages were dead until v5.5.

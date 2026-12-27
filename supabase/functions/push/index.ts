@@ -174,8 +174,7 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
   }
   if (t === "locked") {
     if (!isDay(b.d)) return 0;
-    const { data: pr } = await admin.from("profiles").select("plan").eq("id", me).maybeSingle();
-    const total = ((pr?.plan?.habits) ?? []).length; if (!total) return 0;
+    const total = await dayTotal(admin, me, b.d); if (!total) return 0;
     const { data: done } = await admin.rpc("day_done", { uid: me, d: b.d });
     if ((done ?? 0) < Math.max(1, Math.ceil(total * 0.8)) || !await once(admin, `locked:${me}:${b.d}`)) return 0;
     const { data: ms } = await admin.from("circle_members").select("circle_id,share").eq("user_id", me);
@@ -218,6 +217,7 @@ function bedMin(s: string) { const m = String(s ?? "").match(/(\d{1,2}):(\d{2})\
 const addDays = (d: string, n: number) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 type Mem = { circle_id: string; user_id: string; share: Record<string, boolean> | null; joined_at: string };
 // who the 9 AM alert is about: missed yesterday (under 80%), was in the circle before it, and hasn't gone quiet for 3 days
+async function dayTotal(admin: DB, uid: string, d: string) { const { data, error } = await admin.rpc("day_total", { uid, d }); if (error) throw error; return data ?? 0; } // only the habits set for that weekday
 export function isMiss(total: number, done: number[], minutes: number) { return minutes >= 540 && minutes < 600 && total > 0 && done[0] < Math.max(1, Math.ceil(total * 0.8)) && done.some((n) => n > 0); }
 export function missCircles(ms: Mem[], y: string) { return ms.filter((m) => m.share?.missed !== false && String(m.joined_at).slice(0, 10) < y).map((m) => m.circle_id); }
 async function missed(admin: DB, tz: Map<string, string>, all: Mem[]) {
@@ -225,8 +225,7 @@ async function missed(admin: DB, tz: Map<string, string>, all: Mem[]) {
   for (const uid of new Set(all.map((m) => m.user_id))) try {
     const lp = localParts(tz.get(uid) || "America/Los_Angeles"); if (!lp || lp.min < 540 || lp.min >= 600) continue;
     const y = addDays(lp.d, -1), cids = missCircles(all.filter((m) => m.user_id === uid), y); if (!cids.length) continue;
-    const { data: pr } = await admin.from("profiles").select("plan").eq("id", uid).maybeSingle();
-    const total = ((pr?.plan?.habits) ?? []).length; if (!total) continue;
+    const total = await dayTotal(admin, uid, y); if (!total) continue;
     const done = await Promise.all([y, addDays(y, -1), addDays(y, -2)].map(async (d) => { const { data, error } = await admin.rpc("day_done", { uid, d }); if (error) throw error; return data ?? 0; }));
     if (!isMiss(total, done, lp.min) || !await once(admin, `missed:${uid}:${y}`)) continue;
     const to = all.filter((m) => cids.includes(m.circle_id) && m.user_id !== uid).map((m) => m.user_id);
@@ -246,7 +245,7 @@ async function cron(admin: DB) {
     if (seen.has(s.user_id)) continue; seen.add(s.user_id);
     const lp = localParts(s.tz || "America/Los_Angeles"); if (!lp) continue;
     const { data: pr } = await admin.from("profiles").select("plan,answers").eq("id", s.user_id).maybeSingle();
-    const total = ((pr?.plan?.habits) ?? []).length; if (!total) continue;
+    const total = ((pr?.plan?.habits) ?? []).filter((h: { days?: number[] }) => !h.days?.length || h.days.includes(new Date(lp.d + "T12:00:00Z").getUTCDay())).length; if (!total) continue;
     const stop = lp.min >= 720 && lp.min < 750 ? "mid" : lp.min >= 1020 && lp.min < 1050 ? "eve" : ""; // two daytime check-ins, skipped when they already did that one
     if (stop) { const { data: dr } = await admin.from("days").select("data").eq("user_id", s.user_id).eq("day", lp.d).maybeSingle(), r = (dr?.data ?? {}) as Record<string, unknown>;
       if (!(stop === "mid" ? r.mid : r.lk || r.gym) && await once(admin, `${stop}:${s.user_id}:${lp.d}`)) { const one = String(r.one ?? "").slice(0, 60);
