@@ -130,3 +130,6 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - Pull to refresh: `ptrOn(host, scrollTop, movingEl)` and `refreshAll()`. It also picks up a new app version.
 - Videos: never add `muted` to a post video. Shrinking must be started with `primeVideo()` inside the tap, or iPhone drops the sound.
 - New SQL functions need their grant checked on the live database. The v5 DM grants never applied and messages were dead until v5.5.
+
+## v5.6 messages
+- Chat and inbox rows are drawn with `keyed(host, [[key, html]], animate)`. Never set `innerHTML` on `#dmL` or `#dmBox` after they open: that replays animations and jumps the scroll. `dmPin` pins the page behind so the iPhone keyboard can't move it.
