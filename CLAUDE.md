@@ -142,3 +142,6 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - Calendar: `cal_events` (own), `cal_ext` (brought in from links), `cal_feeds` (link never sent back to the phone), `cal_share` (token for the .ics link). `calOn` in app.js and `occurs` in functions/push/cal.ts must stay the same. Cron `wl-cal` every 5 min sends reminders. No Google sign-in: that needs his own Google Cloud project and Google's review.
 - New profiles: trigger `founder_friend_t` makes them friends with member No. 1. Under 18 it is a pending request. Removing him sticks.
 - Food's add-an-item is `frAddItem`; `addItem` belongs to the story editor. Calendar month arrows use `data-calm` (`data-cm` is comments).
+
+## v5.8 (Dec 28 2026)
+- Food units: AI items carry `grams, liquid, unit, units [[name, grams each]]` (prompt `UNITS`). In the app `mkUnits` turns that (or a plain "2 slices") into `w, us, u, liq`; `x.k` stays the source of truth and quantity = w * k / grams per unit. g/oz/lb or cup/fl oz/ml are added by the app. Use `uKeep` whenever items are copied.
