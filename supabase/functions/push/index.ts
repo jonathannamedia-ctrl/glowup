@@ -8,7 +8,7 @@
 //   cal    -> { do: add|sync|share|unshare } connect Google/Apple/Outlook, or make your own link. GET ?cal=TOKEN is that link (.ics)
 //   test   -> sends a test notification to the caller's own devices
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { calAction, calDue, calFeed } from "./cal.ts";
+import { calAction, calDue, calFeed, routineDue } from "./cal.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -310,7 +310,7 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     if (body.action === "place") { const r = await place(admin, String(body.token ?? ""), String(body.ev ?? ""), !!body.late); return r ? json(r) : json({ error: "Unknown place" }, 404); }
     if (body.action === "vapid") return json({ key: (await getKeys(admin)).pub });
-    if (body.action === "cal_due") return json({ sent: await calDue(admin, once, sendTo, APP) });
+    if (body.action === "cal_due") { const [a, b] = await Promise.allSettled([calDue(admin, once, sendTo, APP), routineDue(admin, once, sendTo, APP)]); for (const x of [a, b]) if (x.status === "rejected") console.error("due", String(x.reason)); return json({ sent: a.status === "fulfilled" ? a.value : "failed", routine: b.status === "fulfilled" ? b.value : "failed" }); }
     if (body.action === "cron") return json({ sent: await cron(admin) });
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: { user } } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null } };

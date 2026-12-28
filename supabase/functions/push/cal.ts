@@ -30,6 +30,26 @@ export async function calDue(admin: DB, once: (a: DB, k: string) => Promise<bool
     if ((data ?? []).length < 1000) break; from += 1000; }
   return sent; }
 
+// ---------- routine reminders ----------
+// A routine item can carry at (minutes after midnight) and rem (minutes before it). The app's day turns at 4 AM, so 1 AM belongs to the night before
+type Hab = { id: string; text?: string; at?: number; rem?: number; days?: number[] };
+export function habDue(h: Hab, now: { d: string; m: number }): string | null {
+  if (!Number.isInteger(h.at) || !Number.isInteger(h.rem) || h.at! < 0 || h.at! > 1439 || h.rem! < 0 || h.rem! > 1440) return null; const t = D(now.d) * 1440 + now.m;
+  for (const k of [-1, 0, 1, 2]) { const d = S(D(now.d) + k), at = D(d) * 1440 + h.at! + (h.at! < 240 ? 1440 : 0) - h.rem!; if (at <= t && at > t - 10 && (!h.days?.length || h.days.includes(new Date(d + "T00:00:00Z").getUTCDay()))) return d; }
+  return null; }
+export async function routineDue(admin: DB, once: (a: DB, k: string) => Promise<boolean>, sendTo: DB, APP: string) {
+  const { data: subs } = await admin.from("push_subs").select("user_id,tz"), tz = new Map<string, string>(); for (const s of subs ?? []) if (!tz.has(s.user_id)) tz.set(s.user_id, s.tz || "America/Los_Angeles");
+  const ids = [...tz.keys()]; let sent = 0;
+  for (let i = 0; i < ids.length; i += 100) { const { data, error } = await admin.from("profiles").select("id,habits:plan->habits").in("id", ids.slice(i, i + 100)); if (error) throw error;
+    for (const p of data ?? []) { try { const now = local(tz.get(p.id)!), hit = (Array.isArray(p.habits) ? p.habits as Hab[] : []).map((h) => ({ h, d: habDue(h, now) })).filter((x) => x.d); if (!hit.length) continue;
+        const { data: rows } = await admin.from("days").select("day,data").eq("user_id", p.id).in("day", [...new Set(hit.map((x) => x.d))]), done = new Map((rows ?? []).map((r: DB) => [r.day, r.data ?? {}]));
+        const go: Hab[] = []; for (const { h, d } of hit) if (!(done.get(d) as DB)?.[h.id] && await once(admin, `rt:${p.id}:${h.id}:${d}:${h.at}`)) go.push(h);
+        if (!go.length) continue; const at = (h: Hab) => (h.rem ? "At " : "It's ") + clock(h.at!), nm = (h: Hab) => String(h.text ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || "Your routine";
+        // several at once come as one buzz
+        const note = go.length === 1 ? { title: nm(go[0]), body: at(go[0]) + ". Check it off when it's done." } : { title: `${go.length} things coming up`, body: go.map(nm).join(", ").slice(0, 180) };
+        sent += await sendTo(admin, [p.id], "routine", { ...note, tag: "rt-" + (go.length === 1 ? go[0].id : "many"), url: APP }); } catch (er) { console.error("routine", String(er)); } } }
+  return sent; }
+
 // ---------- bringing calendars in ----------
 const HOSTS: [RegExp, string][] = [[/^calendar\.google\.com$/, "google"], [/^(p\d+-)?(caldav|calendars|calendarws)\.icloud\.com$/, "apple"], [/^outlook\.(office365|office|live)\.com$/, "outlook"]];
 export function feedUrl(raw: string): { url: string; kind: string } | null {

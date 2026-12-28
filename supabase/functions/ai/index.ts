@@ -428,7 +428,9 @@ score is 1 to 10 for how much nutrition the meal gives for its calories.`,
       const pl = profile?.plan ?? {}, tg = pl.targets ?? {};
       const mine = (pl.habits ?? []).map((h: { group?: string; text?: string }) => `${h.group ?? "Day"}: ${h.text ?? ""}`).join("; ");
       const extra = [tg.calories ? `${tg.calories} cal, ${tg.protein_g} g protein a day` : "", (pl.workouts ?? []).length ? "workouts: " + pl.workouts.map((w: { name?: string }) => w.name).join(", ") : "", pl.skincare && /skin|acne|face|spf|moistur|clean/i.test(msg) ? "skincare: " + JSON.stringify(pl.skincare).slice(0, 500) : ""].filter(Boolean).join(". ");
-      const raw = await claude(CHAT, `${RULES}\n${PLAIN}\nThis person: ${brief(profile?.answers)}\nTheir routine: ${mine || "none yet"}${extra ? "\nTheir plan: " + extra : ""}\n${BUILD}`,
+      const { data: nights } = await admin.from("days").select("day,sl:data->sl").eq("user_id", user.id).not("data->sl", "is", null).order("day", { ascending: false }).limit(7);
+      const slept = (nights ?? []).filter((n: { sl?: { b?: number; w?: number } }) => n.sl?.b && n.sl?.w).map((n: { day: string; sl: { b: number; w: number; bt?: string; wt?: string; q?: number } }) => `${n.day}: ${((n.sl.w - n.sl.b) / 36e5).toFixed(1)}h (${String(n.sl.bt).slice(0, 5)} to ${String(n.sl.wt).slice(0, 5)})${n.sl.q ? `, felt ${["", "rough", "low", "okay", "good", "great"][n.sl.q] ?? ""}` : ""}`).join("; ");
+      const raw = await claude(CHAT, `${RULES}\n${PLAIN}\nThis person: ${brief(profile?.answers)}\nTheir routine: ${mine || "none yet"}${slept ? "\nSleep they logged: " + slept : ""}${extra ? "\nTheir plan: " + extra : ""}\n${BUILD}`,
         [...past, { role: "user", content: msg }], 600);
       const { reply, facts } = readCoach(raw);
       const title = msg.replace(/\s+/g, " ").slice(0, 60);

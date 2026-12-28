@@ -146,3 +146,8 @@ Spacing lives in one override block at the very end of the styles in index.html 
 ## v5.8 (Dec 28 2026)
 - Food units: AI items carry `grams, liquid, unit, units [[name, grams each]]` (prompt `UNITS`). In the app `mkUnits` turns that (or a plain "2 slices") into `w, us, u, liq`; `x.k` stays the source of truth and quantity = w * k / grams per unit. g/oz/lb or cup/fl oz/ml are added by the app. Use `uKeep` whenever items are copied.
 - Food numbers from the AI go through `foodJSON` / `saneItem` in functions/ai: calories must match protein x4 + carbs x4 + fat x9, weight must be possible, a solid food can't be 0. Fixable = fixed, not fixable = one retry, then an error that refunds the try. Labels skip it (copied as printed).
+
+## v5.9 (Dec 28 2026)
+- Routine order is the order of `plan.habits`, grouped Morning, Day, Night. `rtRows()` draws rows, the `[data-grip]` handle drags (pointer events, `RD`), `rtKeep()` saves what's on screen. Don't put touch listeners on the handle, a window capture listener blocks them on purpose.
+- Routine item time: `h.at` = minutes after midnight, `h.rem` = minutes before to remind (missing = no reminder). Before 4 AM counts as the night before (`dayMin`, `habDue`). Sent by `routineDue` in functions/push/cal.ts, called by the same 5 minute `cal_due` job. Pref kind `routine`. Keep `at` and `rem` when copying a habit.
+- Sleep: `D[wake date].sl = {b,w,bt,wt,q}`, `D[day].sb` = went down and not up yet. Home card `drawSl`, sheet `openSleep`, editor `openSl`, `slPut` is the only writer. `answers.sleep_ask` false = no Home card. The guess uses set times plus when the app was open (`gu_act_`). No Apple Health: web apps can't read it.
