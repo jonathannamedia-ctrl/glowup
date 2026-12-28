@@ -139,5 +139,5 @@ grant execute on function public.tag_find(text, int), public.tags_of(text), publ
 
 -- reminders need to be on time, so this one runs every 5 minutes
 select cron.unschedule('wl-cal') where exists (select 1 from cron.job where jobname = 'wl-cal');
-select cron.schedule('wl-cal', '*/5 * * * *', $$ select net.http_post(url := 'https://zwjfgzvulmthyqhzwsaq.supabase.co/functions/v1/push', headers := '{"Content-Type":"application/json"}'::jsonb, body := '{"action":"cal_due"}'::jsonb) $$);
+select cron.schedule('wl-cal', '*/5 * * * *', $$ select net.http_post(url := 'https://zwjfgzvulmthyqhzwsaq.supabase.co/functions/v1/push', headers := '{"Content-Type":"application/json"}'::jsonb, body := '{"action":"cal_due"}'::jsonb, timeout_milliseconds := 25000) $$);
 select 'v57 ok' as result;
