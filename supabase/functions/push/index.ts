@@ -4,8 +4,11 @@
 //   notify -> { type, ... } a signed-in user tells us something happened; we verify it in the DB, then notify the right people
 //   cron   -> evening nudges + the 9 AM "missed a day" alert to circles (called every 30 min by pg_cron; only acts inside each person's window, once a day)
 //   place  -> { token, ev: arrive|leave, late } or GET ?place=TOKEN&e=arrive (from an iPhone Shortcuts automation). The token is the key.
+//   cal_due -> calendar reminders that just came due (every 5 min by pg_cron)
+//   cal    -> { do: add|sync|share|unshare } connect Google/Apple/Outlook, or make your own link. GET ?cal=TOKEN is that link (.ics)
 //   test   -> sends a test notification to the caller's own devices
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { calAction, calDue, calFeed } from "./cal.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -300,17 +303,21 @@ Deno.serve(async (req) => {
     let secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     if (!secret) { try { secret = String(Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"))[0] ?? ""); } catch { secret = ""; } }
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, secret, { auth: { persistSession: false } });
-    if (req.method === "GET") { const q = new URL(req.url).searchParams, ev = q.get("e") ?? ""; const r = await place(admin, q.get("place") ?? "", ev, false);
+    if (req.method === "GET") { const q = new URL(req.url).searchParams, ev = q.get("e") ?? "";
+      if (q.has("cal")) { const c = await calFeed(admin, q.get("cal") ?? ""); return new Response(c ?? "This calendar link was turned off.", { status: c ? 200 : 404, headers: { ...CORS, "Content-Type": (c ? "text/calendar" : "text/plain") + "; charset=utf-8", "Cache-Control": "private, max-age=600" } }); }
+       const r = await place(admin, q.get("place") ?? "", ev, false);
       return new Response(r ? `Wakora Lab: ${ev === "arrive" ? "got to" : "left"} ${r.name}` : "Wakora Lab: this link doesn't work anymore.", { status: r ? 200 : 404, headers: { ...CORS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }); }
     const body = await req.json().catch(() => ({}));
     if (body.action === "place") { const r = await place(admin, String(body.token ?? ""), String(body.ev ?? ""), !!body.late); return r ? json(r) : json({ error: "Unknown place" }, 404); }
     if (body.action === "vapid") return json({ key: (await getKeys(admin)).pub });
+    if (body.action === "cal_due") return json({ sent: await calDue(admin, once, sendTo, APP) });
     if (body.action === "cron") return json({ sent: await cron(admin) });
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: { user } } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null } };
     if (!user) return json({ error: "Please sign in again." }, 401);
     if (body.action === "test") return json({ sent: await sendTo(admin, [user.id], "test", { title: "Notifications are on", body: "This is what they look like. Lock in.", tag: "test" }) });
     if (body.action === "bot") { const r = await bot(admin, user.id, body); return json(r, "error" in r ? 400 : 200); }
+    if (body.action === "cal") { const r = await calAction(admin, user.id, body); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "notify") return json({ sent: await notify(admin, user.id, body) });
     return json({ error: "Unknown action" }, 400);
   } catch (e) { console.error(e); return json({ error: "Something went wrong." }, 500); }
