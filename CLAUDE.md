@@ -133,3 +133,12 @@ Spacing lives in one override block at the very end of the styles in index.html 
 
 ## v5.6 messages
 - Chat and inbox rows are drawn with `keyed(host, [[key, html]], animate)`. Never set `innerHTML` on `#dmL` or `#dmBox` after they open: that replays animations and jumps the scroll. `dmPin` pins the page behind so the iPhone keyboard can't move it.
+
+## v5.7 (Dec 27 2026)
+- Hashtags: `tags text[]` on posts and stories, filled by trigger `set_tags` (from caption / story body, so the slur filter covers them). `tag_find(q, n)` counts with the caller's own access. Story hashtag = sticker `h:tag`, joined into `body` on share.
+- Posting: `SHLOCK` keeps the sheet open, `pjLock` freezes `#pForm`, `PJ` is the running job, Cancel sets `PJ.dead`. Stories use `seLock`.
+- Edit post: `openPostEdit`, column grants only allow `caption, visibility`. `edited_at` is set by the trigger.
+- Food: `#fcOv` camera (`FC`, modes food/code/label/saved). Barcodes: BarcodeDetector or `vendor/zxing.min.js`, check digit verified, numbers from Open Food Facts. `ai food` takes mode + who and returns `ask` (tap answers that add an item) and `score`. Recipes table `recipes` (`RCP`, `openRecipe`), items are for the whole pot, `rcPer` divides by servings. Food photo thumbnails stay on the phone (`gu_fth_`).
+- Calendar: `cal_events` (own), `cal_ext` (brought in from links), `cal_feeds` (link never sent back to the phone), `cal_share` (token for the .ics link). `calOn` in app.js and `occurs` in functions/push/cal.ts must stay the same. Cron `wl-cal` every 5 min sends reminders. No Google sign-in: that needs his own Google Cloud project and Google's review.
+- New profiles: trigger `founder_friend_t` makes them friends with member No. 1. Under 18 it is a pending request. Removing him sticks.
+- Food's add-an-item is `frAddItem`; `addItem` belongs to the story editor. Calendar month arrows use `data-calm` (`data-cm` is comments).
