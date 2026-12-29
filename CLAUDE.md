@@ -160,3 +160,5 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - Invites: `invite_preview(code, circle)` works signed out. `members.invite_circle` = the circle new people land in, picked in the invite sheet. The circle code rides along in the signup metadata, `pendingCircle` lands them there after setup, even with no profile yet.
 - Steps: `step(name)` adds one to a daily count (table `steps`), no names. Founder panel > New reads `step_list`.
 - `/tmp`-style top-level name clashes: two `function` lines with the same name do NOT fail `node --check`. Look for duplicates before pushing.
+
+- Website motion (Dec 29 2026): full animations for everybody, even when the computer asks for reduced motion. His call. Windows PCs with "Animation effects" off were getting a dead page.
