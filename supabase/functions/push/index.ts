@@ -81,6 +81,10 @@ async function sendTo(admin: DB, users: string[], pref: string, note: Note, from
   const [{ data: subs }, { data: prefs }] = await Promise.all([
     admin.from("push_subs").select("endpoint,p256dh,auth,user_id,open_until").in("user_id", users),
     admin.from("push_prefs").select("user_id,prefs").in("user_id", users)]);
+  if (from) { // a block works both ways, so nobody hears about someone they blocked
+    const [a, b] = await Promise.all([admin.from("blocks").select("blocked").eq("blocker", from).in("blocked", users), admin.from("blocks").select("blocker").eq("blocked", from).in("blocker", users)]);
+    const no = new Set([...(a.data ?? []).map((r: { blocked: string }) => r.blocked), ...(b.data ?? []).map((r: { blocker: string }) => r.blocker)]);
+    if (no.size) { users = users.filter((u) => !no.has(u)); if (!users.length) return 0; } }
   const off = new Set((prefs ?? []).filter((r: { prefs: Prefs }) => isOff(r.prefs, pref, from)).map((r: { user_id: string }) => r.user_id));
   users = users.filter((u) => !off.has(u)); if (!users.length) return 0;
   const keys = await getKeys(admin);
@@ -114,6 +118,27 @@ const recent = (t: string, min: number) => Date.now() - new Date(t).getTime() < 
 const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Math.abs(Date.now() - new Date(d + "T12:00:00Z").getTime()) < 40 * 3600000;
 
 async function friendsOf(admin: DB, me: string) { const { data: f } = await admin.from("friendships").select("requester,addressee").eq("status", "accepted").or(`requester.eq.${me},addressee.eq.${me}`); return (f ?? []).map((r: { requester: string; addressee: string }) => r.requester === me ? r.addressee : r.requester) as string[]; }
+
+// "Delete my account": files first, then circles get a new owner, then the login itself. Every table row goes with the login.
+async function closeAccount(admin: DB, me: string, jwt: string) {
+  const { data: m } = await admin.from("members").select("member_no").eq("id", me).maybeSingle();
+  if (m?.member_no === 1) return { error: "This is the founder account. The app can't run without it, so it can't be deleted from here." };
+  const fail = { error: "Couldn't delete it all. Try again in a minute, or email hello@wakoralab.com." };
+  const { data: bank, error: be } = await admin.from("bank_items").select("id").eq("user_id", me).not("token", "is", null);
+  if (be) { console.error("close bank", be.message); return fail; }
+  if (bank?.length) { const r = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/bank", { method: "POST", headers: { Authorization: "Bearer " + jwt, "Content-Type": "application/json", apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "" }, body: JSON.stringify({ action: "wipe", tx: 1 }) }); if (!r.ok) { console.error("close wipe", r.status); return fail; } }
+  const wipe = async (bucket: string, dir: string, deep = 0): Promise<void> => {
+    for (let k = 0; k < 60; k++) {
+      const { data, error } = await admin.storage.from(bucket).list(dir, { limit: 100 }); if (error) throw error; if (!data?.length) return;
+      const files = data.filter((f) => f.id).map((f) => dir + "/" + f.name), dirs = data.filter((f) => !f.id);
+      if (deep < 4) for (const d of dirs) await wipe(bucket, dir + "/" + d.name, deep + 1);
+      if (!files.length) return; const { error: e2 } = await admin.storage.from(bucket).remove(files); if (e2) throw e2; if (data.length < 100) return;
+    } };
+  try { await wipe("photos", me); await wipe("social", me); } catch (e) { console.error("close files", String(e)); return fail; }
+  const { error: le } = await admin.rpc("leave_all", { u: me }); if (le) { console.error("close circles", le.message); return fail; }
+  const { error } = await admin.auth.admin.deleteUser(me); if (error) { console.error("close login", error.message); return fail; }
+  return { ok: true };
+}
 
 async function notify(admin: DB, me: string, b: Record<string, string>) {
   const t = b.type, who = () => nameOf(admin, me);
@@ -318,6 +343,7 @@ Deno.serve(async (req) => {
     if (body.action === "test") return json({ sent: await sendTo(admin, [user.id], "test", { title: "Notifications are on", body: "This is what they look like. Lock in.", tag: "test" }) });
     if (body.action === "bot") { const r = await bot(admin, user.id, body); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "cal") { const r = await calAction(admin, user.id, body); return json(r, "error" in r ? 400 : 200); }
+    if (body.action === "close_account") { if (body.sure !== "DELETE") return json({ error: "Type DELETE to confirm." }, 400); const r = await closeAccount(admin, user.id, jwt); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "notify") return json({ sent: await notify(admin, user.id, body) });
     return json({ error: "Unknown action" }, 400);
   } catch (e) { console.error(e); return json({ error: "Something went wrong." }, 500); }

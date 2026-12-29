@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var _t=localStorage.getItem("gu_theme");if(/^(ember|ice|violet|rose|mono|black|paper)$/.test(_t)){document.documentElement.dataset.skin=_t;document.querySelector('meta[name="theme-color"]').content={ember:"#0f0b09",ice:"#080c0f",violet:"#0c0a12",rose:"#110a0d",mono:"#0a0a0a",black:"#000000",paper:"#f3f3ec"}[_t];if(_t==="paper")document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content="default"}}catch(e){}</script>
-<script>window.BUILD="1798448051";</script>
+<script>window.BUILD="1798530867";</script>
 <style>
 :root{color-scheme:dark;--bg:#0c0d0c;--card:#141614;--card2:#1b1e1a;--line:#262a24;--line2:#3a3f36;--ink:#f1f3ec;--mute:#8d8c88;--acc:#c6f432;--acc2:#ddff7a;--g1:#ddff7a;--g2:#a6cb33;--ar:198 244 50;--gr:22 23 22;--tint:color-mix(in srgb,var(--acc) 9%,var(--card));--tl:color-mix(in srgb,var(--acc) 24%,var(--card));--hot:#ff6a4d;--ok:#8fd6ae;--warn:#ffc45a;--ease:cubic-bezier(.2,.8,.2,1)}
 /* themes: each one only changes these colors, everything else reads them */
@@ -340,6 +340,7 @@ body.booting .screen{transform:scale(.965)}
     </div>
   </div>
   <div class="dots" id="welDots" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+  <div id="invCard" class="st" style="--d:.22s" hidden></div>
   <div class="wel-cta st" style="--d:.25s"><button class="btn acc big" id="welStart" type="button">Get started</button><button class="btn text" id="welLogin" type="button">I already have an account</button></div>
 </section>
 
@@ -352,12 +353,14 @@ body.booting .screen{transform:scale(.965)}
     <form id="loginForm" novalidate>
       <div class="fl st" style="--d:.12s" id="flInvite" hidden><input id="liInvite" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="12" placeholder=" "><label for="liInvite">Invite code</label><button type="button" class="paste" id="invPaste">Paste</button></div>
       <p class="inv-note" id="invNote" hidden></p>
+      <button class="linkbtn" id="wlOpen" type="button" hidden>No invite? <b>Get on the waitlist</b></button>
       <div class="fl st" style="--d:.14s" id="flEmail"><input id="liEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder=" "><label for="liEmail">Email</label></div>
       <div class="fl st" style="--d:.19s" id="flPass"><input id="liPass" type="password" autocomplete="current-password" placeholder=" "><label for="liPass">Password</label>
         <button type="button" class="eye" id="liEye" aria-label="Show password"><svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
       <div class="pwm" id="pwMeter" data-s="0" hidden><i></i><i></i><i></i><i></i></div>
       <p class="ferr" id="liErr" role="alert"></p>
       <button class="btn acc big st" style="--d:.24s" id="liBtn" type="submit"><span class="bl" id="liLbl">Sign in</span><span class="spin"></span></button>
+      <p class="mute small agree" id="agree" hidden>By creating an account you're 18 or older and agree to the <a href="https://wakoralab.com/terms" target="_blank" rel="noopener">terms</a> and <a href="https://wakoralab.com/privacy" target="_blank" rel="noopener">privacy policy</a>.</p>
     </form>
     <div class="auth-links st" style="--d:.29s"><button class="linkbtn" id="forgotBtn" type="button">Forgot password?</button></div>
     <button class="linkbtn swap st" style="--d:.33s" id="modeBtn" type="button">Got an invite? <b>Create an account</b></button>
@@ -1251,6 +1254,18 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
 .bk-bad{display:flex;justify-content:space-between;align-items:center;gap:12px;border-color:var(--hot)}.bk-bad .btn{width:auto;flex:none;margin:0}.bk-w{text-align:center;padding:16px 0}.bk-w .spin{display:block;margin:0 auto 12px;position:static;opacity:1}.bk-w b,.bk-w small{display:block}.bk-p b{display:block}a.btn{text-decoration:none;display:flex;align-items:center;justify-content:center}
 .lk-m{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}.lk-m button{min-height:66px;border-radius:16px;border:1px solid var(--line2);background:var(--card2);color:var(--mute);font:13px inherit;font-family:inherit}.lk-m b{display:block;font:700 24px/1.1 "Space Grotesk",sans-serif;color:var(--ink)}.lk-m .on{background:var(--acc);color:#10130a}.lk-m .on b{color:#10130a}.lk-ov{z-index:40;background:radial-gradient(circle at 50% 38%,rgb(var(--ar)/.2),transparent 62%),var(--bg);text-align:center}.lk-top{display:flex;justify-content:flex-end}.lk-top .btn{width:auto;margin:0}.lk-c{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}.lk-c h2{font-size:28px;margin:26px 0 6px;overflow-wrap:anywhere}.lk-c p{color:var(--mute);margin:0 0 6px}.lk-c .ds-q{color:var(--ink);margin-top:24px}.lk-c .ds-3{width:100%;max-width:340px}.lk-r{position:relative;width:min(72vw,280px);aspect-ratio:1;display:grid;place-items:center}.lk-r svg{position:absolute;inset:0;transform:rotate(-90deg)}.lk-r circle{fill:none;stroke:var(--line);stroke-width:12}.lk-r #lkArc{stroke:var(--acc);stroke-linecap:round;transition:stroke-dashoffset 1s linear}.lk-r b{font:700 58px/1 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
 #mnSeg button{font-size:14.5px}
+/* v6.0 */
+.mcard .mc-n{width:auto;height:auto;display:block;background:none;color:inherit;border-radius:0}.mcard .mc-b{max-width:none;width:auto;margin:0;padding:12px 0 0;background:none;border-radius:0}
+.askv{position:fixed;inset:0;z-index:480;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .3s}.askv.on{opacity:1}
+.askc{width:min(100%,520px);max-height:92vh;overflow:auto;background:var(--card);border-radius:30px 30px 0 0;padding:28px 22px calc(env(safe-area-inset-bottom) + 18px);transform:translateY(60px);transition:transform .45s var(--spring)}.askv.on .askc{transform:none}
+.askc h3{margin:0 0 8px;font-size:24px}.askc p{margin:0 0 14px}.askc .set-g{margin-bottom:16px}.askc .btn{width:100%}.askc a,.agree a{color:inherit;text-decoration:underline}
+.btn.bad{background:#ff6a4d;color:#210a04;border-color:transparent}.btn.bad:disabled{opacity:.4}
+a.set-row{text-decoration:none;color:inherit}
+.pvc{display:flex;gap:14px;align-items:center;text-align:left;background:var(--card2);border-radius:22px;padding:16px}.pvc-a{flex:none;width:44px;height:44px;border-radius:50%;background:var(--acc);color:#101210;display:grid;place-items:center;font-weight:800;font-size:19px}.pvc b,.pvc small{display:block}.pvc small{color:var(--mute);margin-top:3px;line-height:1.4}
+#invCard{padding:0 0 14px}.wel:has(#invCard:not([hidden])) .art{height:min(31vh,280px);zoom:.88}.wel:has(#invCard:not([hidden])) .dots{margin:12px 0 14px}#invCard[hidden]{display:none}.agree{text-align:center;margin:14px 0 0;line-height:1.5}
+.land .faces{display:flex;justify-content:center;margin-bottom:14px}.land .set-g{text-align:left;margin:4px 0 18px}
+.fun{padding:12px 0}.fun span{display:flex;justify-content:space-between;gap:12px}.fun em{font-style:normal;font-weight:800}.fun i{display:block;height:8px;border-radius:9px;background:var(--card2);margin-top:8px;overflow:hidden}.fun u{display:block;height:100%;border-radius:9px;background:var(--acc)}.fun small{color:var(--mute)}
+
 /* ---------- v5.4: room to breathe. Fewer boxes, bigger gaps, one thing at a time. Keep this block last ---------- */
 .screen{padding-inline:20px;padding-top:calc(env(safe-area-inset-top) + 24px);padding-bottom:calc(env(safe-area-inset-bottom) + 150px)}.view{margin-inline:-20px;padding-inline:20px}@media(min-width:721px){.view{margin-inline:calc(50% - 50vw);padding-inline:calc(50vw - 50%)}}
 .view .card{border-color:transparent;border-radius:28px;padding:24px 22px;margin:20px 0}.view .card p{line-height:1.55}
@@ -1467,7 +1482,7 @@ body.dm-pin{position:fixed;left:0;right:0;width:100%;overflow:hidden}#dmOv{trans
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798448051"></script>
-<script src="app.js?v=1798448051"></script>
+<script src="config.js?v=1798530867"></script>
+<script src="app.js?v=1798530867"></script>
 </body>
 </html>
