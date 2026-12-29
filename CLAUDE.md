@@ -162,3 +162,11 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - `/tmp`-style top-level name clashes: two `function` lines with the same name do NOT fail `node --check`. Look for duplicates before pushing.
 
 - Website motion (Dec 29 2026): full animations for everybody, even when the computer asks for reduced motion. His call. Windows PCs with "Animation effects" off were getting a dead page.
+
+## v6.1 (Dec 29 2026)
+- A day counts at 60% of the list (was 80%). The number lives in 3 places that must match: `PASS` in app.js, `day_ok` (supabase/v61.sql), `pass()` in functions/push. The website says 60% too.
+- Days changed offline: `gu_dq_<user>` lists days the server doesn't have. `loadAll` keeps the phone's copy of those and `flushDays` sends them. Never overwrite `D` without that merge.
+- Connection bar: `netCheck` pings version.txt before saying anything, `netDown/netTry/netUp`. All fetches go through the wrapper above `const sb`.
+- `sw.js` now keeps a copy of the app shell, network first, used only when the network fails. `version.txt` and data are never cached.
+- `openPost(id)` = one post from a profile with likes and comments. Use `postOf(id)` to find a post, not `FEED.find`.
+- Class names that already mean something: `.sr` (screen reader only, hides things), `.one`, `.new`. The story ring was `.sr` and hid people's pictures; it's `.ringd` now.

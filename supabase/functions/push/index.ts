@@ -204,7 +204,7 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
     if (!isDay(b.d)) return 0;
     const total = await dayTotal(admin, me, b.d); if (!total) return 0;
     const { data: done } = await admin.rpc("day_done", { uid: me, d: b.d });
-    if ((done ?? 0) < Math.max(1, Math.ceil(total * 0.8)) || !await once(admin, `locked:${me}:${b.d}`)) return 0;
+    if ((done ?? 0) < pass(total) || !await once(admin, `locked:${me}:${b.d}`)) return 0;
     const { data: ms } = await admin.from("circle_members").select("circle_id,share").eq("user_id", me);
     const cids = (ms ?? []).filter((m: { share: Record<string, boolean> }) => m.share?.checklist !== false || m.share?.streak !== false).map((m: { circle_id: string }) => m.circle_id);
     let to: string[] = []; for (const c of cids) to = to.concat(await circleMates(admin, c, me));
@@ -244,9 +244,10 @@ function localParts(tz: string) { try { const f = new Intl.DateTimeFormat("en-CA
 function bedMin(s: string) { const m = String(s ?? "").match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i); if (!m) return 22 * 60 + 30; let h = +m[1] % 12; if (!m[3]) h = +m[1]; else if (/pm/i.test(m[3])) h += 12; return h * 60 + +m[2]; }
 const addDays = (d: string, n: number) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 type Mem = { circle_id: string; user_id: string; share: Record<string, boolean> | null; joined_at: string };
-// who the 9 AM alert is about: missed yesterday (under 80%), was in the circle before it, and hasn't gone quiet for 3 days
+// who the 9 AM alert is about: missed yesterday (under 60%), was in the circle before it, and hasn't gone quiet for 3 days
 async function dayTotal(admin: DB, uid: string, d: string) { const { data, error } = await admin.rpc("day_total", { uid, d }); if (error) throw error; return data ?? 0; } // only the habits set for that weekday
-export function isMiss(total: number, done: number[], minutes: number) { return minutes >= 540 && minutes < 600 && total > 0 && done[0] < Math.max(1, Math.ceil(total * 0.8)) && done.some((n) => n > 0); }
+const pass = (n: number) => Math.max(1, Math.ceil(n * 60 / 100)); // same number as PASS in app.js and day_ok in the database
+export function isMiss(total: number, done: number[], minutes: number) { return minutes >= 540 && minutes < 600 && total > 0 && done[0] < pass(total) && done.some((n) => n > 0); }
 export function missCircles(ms: Mem[], y: string) { return ms.filter((m) => m.share?.missed !== false && String(m.joined_at).slice(0, 10) < y).map((m) => m.circle_id); }
 async function missed(admin: DB, tz: Map<string, string>, all: Mem[]) {
   let sent = 0;
@@ -283,7 +284,7 @@ async function cron(admin: DB) {
     let diff = bed - lp.min; if (diff < -600) diff += 1440;
     if (diff > 120 || diff <= 90) continue;
     const { data: done } = await admin.rpc("day_done", { uid: s.user_id, d: lp.d });
-    if ((done ?? 0) >= Math.max(1, Math.ceil(total * 0.8))) continue;
+    if ((done ?? 0) >= pass(total)) continue;
     if (!await once(admin, `nudge:${s.user_id}:${lp.d}`)) continue;
     const { data: sp } = await admin.from("social_profiles").select("streak,streak_on").eq("id", s.user_id).maybeSingle();
     const y = new Date(lp.d + "T12:00:00Z"); y.setUTCDate(y.getUTCDate() - 1);
