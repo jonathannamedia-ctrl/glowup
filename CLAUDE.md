@@ -217,3 +217,13 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - Tables `chat_groups`, `chat_members`, `chat_msgs` (v73.sql). People only reach the first two through the `gc_*` functions. Up to 20, you add your own friends, 18 and up, you see messages from when you joined, blocked people don't see each other's.
 - In the app a group's id is `"g:" + uuid` and goes through the same screens as a person (`openDm`, `dmLoad`, `sendDm`). `isG(id)` tells them apart, `GCI` holds name, ids, boss, muted.
 - Notifications: `gc` (message) and `gc_add` in the push function, opened by `#gc=<id>`. A report copies the message into the reason, because the founder can't open the chat.
+
+## v7.4 live map, SOS, updates, pinned badges
+- Live location (v74.sql, `live_*` functions, app code from "live location: a map of your people"): one row per person in `live_loc`, no history. `live_sees(viewer, person)` is the only rule for who sees whom and runs on every read. 18 and up both ways. The older line "live coordinates are never sent to our server" is only true while sharing is off.
+- `lvPut` sends from `geoWatch` while sharing or an SOS is on and the app is open. No background location in a web app: needs the App Store version. A saved place's Shortcuts automation moves the live spot too (trigger `live_place`).
+- SOS: friends picked ahead (`live_loc.sos`), 5 second cancel, alert goes out BEFORE waiting for GPS, 2 hours at most, ignores mutes. Never claim it calls 911.
+- `[data-lvpill]` is the Map bar in People. `#map=<user id>` opens someone, `#map=me` opens the share sheet.
+- Update screen: `updLook` checks every 20 s, `updBusy` waits until nobody's typing, in a sheet, a story, a workout or a lock-in, `updShow` covers the screen and only reloads once the new files answer.
+- `social_profiles.pins`: up to 3 badge names. Others only see names that match a real badge.
+- Music plays by itself when a post or story is opened (`setMute`, `gu_mute` is remembered). Real songs stay tap to play (his pick, licensing).
+- Stickers: only the maker can pick or send theirs. Whoever got one can still see it (policy `stk_read`).

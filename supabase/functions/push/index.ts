@@ -232,6 +232,20 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
     const { data: to } = await admin.rpc("spot_to", { u: me });
     return sendTo(admin, to ?? [], "places", { title: `${await who()} is at ${s.label}`, body: s.note || "Pull up or lock in too.", tag: "spot-" + me.slice(0, 20), url: APP }, me);
   }
+  if (t === "live_ask") { // "where are you?": the database already checked they're friends and that it isn't too often
+    const { data: k } = await admin.from("live_asks").select("id,at").eq("from_id", me).eq("to_id", String(b.to ?? "")).order("at", { ascending: false }).limit(1).maybeSingle();
+    if (!k || !recent(k.at, 5) || !await once(admin, "ask:" + k.id)) return 0;
+    return sendTo(admin, [b.to], "places", { title: `${await who()} wants to know where you are`, body: "Tap to share your location, or ignore it.", tag: "ask-" + me.slice(0, 20), url: APP + "#map=me" }, me);
+  }
+  if (t === "sos" || t === "sos_ok") { // goes to the friends they picked, even if they muted them or turned location alerts off
+    const { data: l } = await admin.from("live_loc").select("sos,sos_at,place").eq("user_id", me).maybeSingle(); if (!l?.sos?.length) return 0;
+    if (t === "sos" ? !l.sos_at || !recent(l.sos_at, 5) || !await once(admin, `sos:${me}:${l.sos_at}`) : l.sos_at) return 0;
+    const fr = await friendsOf(admin, me); let to = (l.sos as string[]).filter((u) => fr.includes(u));
+    if (t === "sos") { const ok = await Promise.all(to.map(async (u) => (await admin.rpc("live_sees", { v: u, u: me })).data === true)); to = to.filter((_, i) => ok[i]); await admin.from("push_log").upsert({ key: `sosok:${me}` }, { onConflict: "key", ignoreDuplicates: true }); }
+    else { const { data: was } = await admin.from("push_log").delete().eq("key", `sosok:${me}`).select("key"); if (!was?.length) return 0; }
+    const n = await who();
+    return sendTo(admin, to, "sos", t === "sos" ? { title: `SOS from ${n}`, body: `${n} needs help${l.place ? " at " + l.place : ""}. Tap to see where they are, and call them.`, tag: "sos-" + me.slice(0, 20), url: APP + "#map=" + me } : { title: `${n} is OK`, body: "They ended their SOS.", tag: "sos-" + me.slice(0, 20), url: APP });
+  }
   if (t === "joined") {
     const { data: m } = await admin.from("members").select("invited_by,member_no").eq("id", me).maybeSingle();
     if (!m?.invited_by || !await once(admin, "joined:" + me)) return 0;
@@ -275,6 +289,7 @@ async function missed(admin: DB, tz: Map<string, string>, all: Mem[]) {
 }
 async function cron(admin: DB) {
   await admin.from("spots").delete().lt("until", new Date().toISOString()); // where someone was is gone once it runs out
+  { const { error } = await admin.rpc("live_clean"); if (error) console.error("live", error.message); } // live locations that ran out
   await admin.from("notes").delete().lt("created_at", new Date(Date.now() - 14 * 864e5).toISOString());
   const { data: subs } = await admin.from("push_subs").select("user_id,tz");
   const { data: cm } = await admin.from("circle_members").select("circle_id,user_id,share,joined_at"), all = (cm ?? []) as Mem[];
