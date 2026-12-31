@@ -178,3 +178,12 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - Food score 0 to 100 is worked out in the app (`fPts`, `fScore`), not by the AI. Each item carries `fiber, sugar (added), sat, sodium, plants, level`. `uKeep`/`nKeep` carry them along, always copy items with those. Older food gets them from ai `foodfix` mode `score`. Hidden for under 18.
 - Product score: ai `scan` takes a photo, a typed `name`, or an `id` to score again. `overall` = most people, `you` = null without a skin type or concern (hair type for hair). The server decides that, not the model. `stop` (allergy, prescription, pregnancy) caps it at 15 and says Skip.
 - Words for scores: `SCW` (75 Great, 55 Good, 35 Okay, under that Bad). Same bands in the scan prompt.
+
+## v6.3 (Dec 30 2026): the look
+- All of it is the `/* v6.3` block at the end of the main styles in index.html. Keep it last. The accent means "the day counts" plus the one main button on a screen. Work in progress is `--ink`. No gradients, no glow, no moving background: `--g1` and `--g2` are the same color in every theme on purpose.
+- Fonts are ours, in /fonts (Space Grotesk as `Grot`, Inter). No Google Fonts. sw.js saves them for offline.
+- Ring: `drawSegs`, one piece per habit in routine order (`segHabits`), class `dcnt` on #ringwrap once the day counts, `won` plays the moment once. `miniRing()` is the copy inside the XP popup. Use `dayCt(k)` for "done of total" of any day, a past day keeps its own numbers after the routine changes.
+- Tiles: `drawTiles` keeps each square in the page (`data-tk`) and only changes what's new, so water and the food ring can move. Don't go back to one innerHTML.
+- `AV()` gives everyone their own color from their username, yours is the accent.
+- `xpTick` redraws the ring and tiles, so anything logged in the background shows right away.
+- `.cnt` is the red count badge. Don't reuse it.

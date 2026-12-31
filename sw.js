@@ -16,7 +16,7 @@ self.addEventListener("notificationclick", e => {
 const SHELL = "wakora-shell";
 self.addEventListener("fetch", e => {
   const q = e.request; if (q.method !== "GET") return; const u = new URL(q.url), here = u.origin === location.origin, nav = q.mode === "navigate" && here && new URL(self.registration.scope).pathname === u.pathname.replace(/index\.html$/, "");
-  const part = here ? /\/(app|config)\.js$/.test(u.pathname) : /^(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)$/.test(u.hostname);
+  const part = here ? /\/(app|config)\.js$|\/fonts\/\w+\.woff2$/.test(u.pathname) : /^(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)$/.test(u.hostname);
   if (!nav && !part) return;
   e.respondWith((async () => { const key = nav ? self.registration.scope : q.url; let net;
     try { net = await fetch(q); } catch (er) { const c = await caches.open(SHELL), hit = await c.match(key) || (here && await c.match(key, { ignoreSearch: true })); if (hit) return hit; throw er; }
