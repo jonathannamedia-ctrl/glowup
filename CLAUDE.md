@@ -201,3 +201,13 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - `eat` action in `supabase/functions/ai`: finds a restaurant's menu with web search, saved in table `eats` for 45 days for everyone (service_role only). Modes: place (default), `menu` (photo, not saved), `ask`. About $0.02 and 15 s for a new place, free after that. Self-check: diag with `"eat": true` or `"eat": "local"`.
 - App: `drawEat` (card on the Food page), `eatGo`, `eatPhoto`, `eatNear` (OpenStreetMap, location rounded to 3 decimals), `eatShow`, `eatDraw`. Ranking is math in the app: `eatBudget` (what's left today) and `eatFit` (protein, calories, food score, minus heavy salt and saturated fat). Never let the AI rank. The AI answers in one `DISH|…` line per dish (`eatLines`), with thinking off, or it runs out of room.
 - Dish `src` is "pub" (published by the restaurant) or "est". Always show which. Logged meals have `src: "out"`.
+
+## v7.2 (Dec 30 2026)
+- `flm(n)` = the streak fire plus the number, use it everywhere a streak shows. No red dots. On a profile the fire sits right of the name, hidden at 0 or when locked.
+- Tour: `tourFirst()` starts it by itself after the first setup questions (waits for any open sheet). Settings > Help still has it.
+- Messages: `#dmBtn` pill in People, `[data-dms]` in the Today header, badges are `[data-dmn]`. Inbox has search (`#dmQ`) and `dmNew()`.
+- Shopping: `shpSet` marks the list as theirs (`shopOwn`), deletes go in `shopGone`, `keepOnRebuild` and `shopAdd` respect both. Never put a deleted item back.
+- Acne: retinoid (`RET`) and acne washes only when `retOk(a)`: safety question answered with None. Never auto-change an existing routine, `skOffer()` asks.
+- Banners: jpg, gif, or a muted clip up to `BMAX` seconds (`bnTrim`, `bnCut`). `bnVid(path)` decides by file ending.
+- Post sound: `posts.music` (our track) or `posts.sound_path` (own file) plays over the post through `AUD`. `posts.song` is an Apple Music card, tap to preview through `SNG`. Apple and Spotify don't allow their songs over videos or synced to them: keep `SNG` separate, keep the badge and "courtesy of iTunes", stream only, never save previews.
+- Profile `invited` comes from the `people` function: members they invited who finished signing up and have a profile row.
