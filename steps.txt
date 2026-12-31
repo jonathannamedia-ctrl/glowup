@@ -1,0 +1,65 @@
+== Devices ==
+-- iOS 27.0 --
+    iPhone 18 Pro (60A4A74A-640F-4600-ABC5-2D85354622DE) (Shutdown) 
+    iPhone 18 Pro Max (F009E434-8C1E-4D9B-B5D1-8995E032D0AB) (Shutdown) 
+    iPhone 17e (FEE5AA99-E41B-40E7-94AA-3E9AAFF2632B) (Shutdown) 
+    iPhone Air (B883A340-82CD-4A04-82B4-3E4F736D7CE5) (Shutdown) 
+    iPhone 17 (67A19394-84B0-410F-B0E3-A58B4380B622) (Shutdown) 
+    iPad Pro 13-inch (M5) (2A4C13B2-DA79-4D93-9813-EFC7026E7A8C) (Shutdown) 
+    iPad Pro 11-inch (M5) (AFB5081C-5C5C-4641-9D87-655A12D168E5) (Shutdown) 
+    iPad mini (A17 Pro) (CDBE4D77-F8A3-4133-BAB8-7768CD7A6AD9) (Shutdown) 
+    iPad Air 13-inch (M4) (3075A677-B56E-43FF-BBD6-C883013293CF) (Shutdown) 
+    iPad Air 11-inch (M4) (E4C979B6-7BA6-4BFA-AFC6-8AD2B0606964) (Shutdown) 
+    iPad (A16) (AF1AB73E-9A53-4501-B2F1-8FAF1E704E40) (Shutdown) 
+-- iOS 27.1 --
+    iPhone Duo (02705C03-0C87-48E3-9E18-DA670F27CAE9) (Shutdown) 
+-- iOS 27.2 --
+    iPhone Duo (76F23A9A-4125-41F1-BB30-303F85A79E46) (Shutdown) 
+-- iOS 27.2 --
+    iPhone 18 Pro Max (8032D466-0CD8-413E-84DF-4E303703E126) (Shutdown) 
+    iPhone 17e (E0512A00-C77B-4564-9BF2-EE24E6EBFC23) (Shutdown) 
+    iPhone Air (148FB4DA-67C9-427F-9871-08BCB3F2B4B4) (Shutdown) 
+    iPhone 17 (05C22DCA-6EC8-42A1-8643-809849D2E8EC) (Shutdown) 
+    iPad mini (A20 Pro) (4274A68D-72E4-4858-AC3B-3C501186BA69) (Shutdown) 
+    iPad Pro 13-inch (M5) (85A84C82-EE92-4D03-9047-DA9CD73E095D) (Shutdown) 
+    iPad Air 13-inch (M4) (D4F1CCB4-E658-404D-8AF3-1821603E8401) (Shutdown) 
+    iPad Air 11-inch (M4) (B2B45ECA-B121-42D8-86CA-3F787C0C0D54) (Shutdown) 
+    iPad (A16) (6B8BB7FC-886A-41FC-BC7D-EA9DDDEAA624) (Shutdown) 
+    iPhone 18 Pro (F852F897-E237-4900-A00E-504F5C61EED1) (Shutdown) 
+    iPad Pro 11-inch (M5) (1EEB425B-5A57-400D-A945-61577C0AC32F) (Shutdown) 
+-- tvOS 27.0 --
+    Apple TV 4K (3rd generation) (67F1BDD8-4B39-4312-A5A9-2E3BCDD7BB58) (Shutdown) 
+    Apple TV 4K (3rd generation) (at 1080p) (B24E11EA-40FC-4107-AE39-3D4F7993D7F2) (Shutdown) 
+-- tvOS 27.2 --
+    Apple TV 4K (4th generation) (EEECF6DF-0C98-4EC2-9E08-A61990AA4D94) (Shutdown) 
+    Apple TV 4K (4th generation) (at 1080p) (843543DF-6320-4135-9EAF-15017522CF37) (Shutdown) 
+-- watchOS 27.0 --
+    Apple Watch Series 12 (46mm) (24EFF48A-4BC4-43AC-880B-BCC4BFA6320C) (Shutdown) 
+    Apple Watch Series 12 (42mm) (6357CE79-7D78-4267-8166-791090C6152E) (Shutdown) 
+    Apple Watch Ultra 4 (49mm) (36F963A5-A4BF-4FA1-AFED-124D66623F9E) (Shutdown) 
+    Apple Watch SE 3 (44mm) (04D95A6F-6E4F-4282-8DE7-90ADA47FE451) (Shutdown) 
+11:00:05 boot 8032D466-0CD8-413E-84DF-4E303703E126
+11:00:12 wait
+Monitoring boot status for iPhone 18 Pro Max (8032D466-0CD8-413E-84DF-4E303703E126).
+Device already booted, nothing to do.
+
+11:03:19 install native/ios/App/build/Build/Products/Debug-iphonesimulator/App.app
+11:04:24 location
+11:04:57 launch
+com.wakoralab.app: 4609
+11:05:05 picture 4
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 18CB7118-B9A3-4F22-924E-EFD80E589A9E (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/glowup/glowup/shots/open-4.png
+11:05:29 picture 10
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 18CB7118-B9A3-4F22-924E-EFD80E589A9E (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/glowup/glowup/shots/open-10.png
+11:06:46 picture 20
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 18CB7118-B9A3-4F22-924E-EFD80E589A9E (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/glowup/glowup/shots/open-20.png
+11:07:06 running
+4609	0	UIKitApplication:com.wakoralab.app[58c0][rb-legacy]
+11:07:34 logs
+11:08:12 done
