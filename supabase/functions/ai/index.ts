@@ -146,14 +146,14 @@ async function askAI(log: Log, google: boolean, model: string, system: string, m
   }
 }
 // ---- eating out ----
-// Claude with web search. Falls back to a plain answer if search is switched off in the Claude Console.
+// Claude with web search. Thinking stays off: it counts toward max_tokens and once used all of it before a single dish was written. Falls back to a plain answer if search is switched off in the Claude Console.
 async function webAI(log: Log, model: string, system: string, user: string, max: number, uses: number): Promise<{ text: string; searched: number }> {
   const t0 = Date.now(), [id, effort] = model.split("|"); // deno-lint-ignore no-explicit-any
   const messages: any[] = [{ role: "user", content: user }]; let tin = 0, tout = 0, searched = 0, text = "";
   for (let turn = 0; turn < 4; turn++) {
     const left = 135_000 - (Date.now() - t0); if (left < 8000) break;
     const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", signal: AbortSignal.timeout(left), headers: { "x-api-key": CLAUDE_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: id, max_tokens: max, thinking: { type: "adaptive" }, output_config: { effort: effort === "none" ? "low" : effort }, system, messages, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: uses, user_location: { type: "approximate", country: "US" } }] }) }).catch(() => null);
+      body: JSON.stringify({ model: id, max_tokens: max, thinking: { type: "disabled" }, output_config: { effort: effort === "none" ? "low" : effort }, system, messages, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: uses, user_location: { type: "approximate", country: "US" } }] }) }).catch(() => null);
     if (!r) throw new Error("BUSY");
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { console.error("web", r.status, String(j?.error?.message ?? "").slice(0, 200)); if (r.status === 400) return { text: "", searched: -1 }; throw new Error("BUSY"); }
@@ -204,7 +204,7 @@ Don't write anything between searches. When you're done searching, reply in this
 ${DISH}`;
   const ask = `Restaurant: ${JSON.stringify(name)}${city ? `\nCity: ${JSON.stringify(city)}` : ""}`;
   const w = await webAI(log, SMART, sys, ask, 16000, 3); let j = eatLines(w.text);
-  if (j.dishes.length < 5 && !/\bNONE\b/.test(w.text)) { console.error("eat", "web reply unreadable", w.text.length, w.text.slice(0, 120)); j = eatLines(await plain(sys.replace(/Search the web[^.]*\([^)]*\)\. Use the published numbers you find\./, "You can't search right now, so use what you know."), ask)); w.searched = 0; }
+  if (j.dishes.length < 5 && !/\bNONE\b/.test(w.text)) { console.error("eat", "web reply unreadable", w.text.length, w.text.slice(0, 120)); j = eatLines(await plain(sys + "\nYou can't search this time. Go straight to the menu from what you already know about this restaurant, and mark every dish est. Only reply NONE if you've never heard of it.", ask)); w.searched = 0; }
   const dishes = eatClean(j.dishes, w.searched > 0); if (dishes.length < 3) return null;
   const data = { name: String(j.name || name).slice(0, 80), kind: String(j.kind ?? "").slice(0, 40), chain: j.chain === true, dishes };
   if (w.searched > 0) { const { error } = await admin.from("eats").upsert({ key: data.chain || !kc ? k : kc, name: data.name, chain: data.chain, data, at: new Date().toISOString() }); if (error) console.error("eats save", error.message); }
