@@ -210,6 +210,17 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
     let to: string[] = []; for (const c of cids) to = to.concat(await circleMates(admin, c, me));
     return sendTo(admin, to, "circle", { title: `${await who()} locked in today`, body: "Your move.", tag: "locked-" + me, url: APP }, me);
   }
+  if (t === "gc") { // same rules for a group message, minus the people who muted the group
+    const { data: m } = await admin.from("chat_msgs").select("id,group_id,body,att,created_at").eq("id", String(b.id ?? "")).eq("user_id", me).eq("sys", false).maybeSingle();
+    if (!m || Date.now() - new Date(m.created_at).getTime() > 300_000 || !await once(admin, "gc:" + m.id)) return 0;
+    const [{ data: c }, { data: ms }] = await Promise.all([admin.from("chat_groups").select("name").eq("id", m.group_id).maybeSingle(), admin.from("chat_members").select("user_id").eq("group_id", m.group_id).eq("muted", false).neq("user_id", me)]);
+    return sendTo(admin, (ms ?? []).map((x: { user_id: string }) => x.user_id), "dm", { title: `${await who()} in ${c?.name || "your group"}`, body: m.body ? String(m.body).slice(0, 140) : String(m.att ?? "").startsWith("gif:") ? "Sent a GIF" : "Sent a sticker", tag: "gc-" + m.group_id.slice(0, 20), url: APP + "#gc=" + m.group_id, ref: m.id }, me);
+  }
+  if (t === "gc_add") {
+    const g = String(b.g ?? ""), [{ data: c }, { data: ms }] = await Promise.all([admin.from("chat_groups").select("name").eq("id", g).maybeSingle(), admin.from("chat_members").select("user_id,at").eq("group_id", g).eq("added_by", me)]);
+    const to: string[] = []; for (const x of ms ?? []) if (recent(x.at, 5) && await once(admin, `gca:${g}:${x.user_id}:${x.at}`)) to.push(x.user_id);
+    return c && to.length ? sendTo(admin, to, "dm", { title: `${await who()} added you to ${c.name || "a group"}`, body: "Tap to say something.", tag: "gc-" + g.slice(0, 20), url: APP + "#gc=" + g }, me) : 0;
+  }
   if (t === "dm") { // the message has to exist, be theirs and be fresh
     const { data: m } = await admin.from("messages").select("id,to_id,body,att,created_at").eq("id", String(b.id ?? "")).eq("user_id", me).maybeSingle();
     if (!m || Date.now() - new Date(m.created_at).getTime() > 300_000 || !await once(admin, "dm:" + m.id)) return 0;
