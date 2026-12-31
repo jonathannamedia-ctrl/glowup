@@ -210,9 +210,15 @@ ${DISH}`;
   if (w.searched > 0) { const { error } = await admin.from("eats").upsert({ key: data.chain || !kc ? k : kc, name: data.name, chain: data.chain, data, at: new Date().toISOString() }); if (error) console.error("eats save", error.message); }
   return { ...data, at: new Date().toISOString() };
 }
-async function songs(q: string) { const r = await fetch("https://itunes.apple.com/search?" + new URLSearchParams({ term: q, media: "music", entity: "song", limit: "25", country: "US", explicit: "No" }), { signal: AbortSignal.timeout(8000) }); if (!r.ok) { console.error("songs", r.status); return null; }
+// Apple's own catalog. Empty q = what's most played in the US today. kid = under 18 or no age: clean songs only
+async function songs(q: string, kid: boolean) { const get = async (u: string) => { const r = await fetch(u, { signal: AbortSignal.timeout(8000) }); if (!r.ok) { console.error("songs", r.status); throw new Error("songs " + r.status); } return JSON.parse(await r.text()); };
   // deno-lint-ignore no-explicit-any
-  return (JSON.parse(await r.text()).results ?? []).filter((x: any) => x.previewUrl && x.trackViewUrl && x.artworkUrl100 && x.trackExplicitness !== "explicit").slice(0, 12).map((x: any) => ({ id: x.trackId, name: String(x.trackName).slice(0, 110), artist: String(x.artistName).slice(0, 110), art: String(x.artworkUrl100).replace("100x100", "200x200"), url: String(x.trackViewUrl).slice(0, 400), prev: String(x.previewUrl).slice(0, 400) })); }
+  let L: any[];
+  if (q) L = (await get("https://itunes.apple.com/search?" + new URLSearchParams({ term: q, media: "music", entity: "song", limit: "50", country: "US", explicit: kid ? "No" : "Yes" }))).results ?? [];
+  else { const ids = ((await get("https://rss.marketingtools.apple.com/api/v2/us/music/most-played/50/songs.json")).feed?.results ?? []).map((x: { id: string }) => String(x.id)); const r = (await get("https://itunes.apple.com/lookup?country=US&id=" + ids.join(","))).results ?? []; L = ids.map((id: string) => r.find((x: { trackId: number }) => String(x.trackId) === id)).filter(Boolean); }
+  const seen = new Set<string>();
+  // deno-lint-ignore no-explicit-any
+  return L.filter((x: any) => { const k = (x.trackName + "|" + x.artistName).toLowerCase(); if (!x.previewUrl || !x.trackViewUrl || !x.artworkUrl100 || (kid && x.trackExplicitness === "explicit") || seen.has(k)) return false; seen.add(k); return true; }).slice(0, q ? 25 : 40).map((x: any) => ({ id: x.trackId, name: String(x.trackName).slice(0, 110), artist: String(x.artistName).slice(0, 110), art: String(x.artworkUrl100).replace("100x100", "200x200"), url: String(x.trackViewUrl).slice(0, 400), prev: String(x.previewUrl).slice(0, 400), ...(x.trackExplicitness === "explicit" ? { ex: 1 } : {}) })); }
 // one KLIPY search; the self-check and the app use the same call
 const klipy = (k: string, q: string, pos = "") => {
   const words = k === "meme" ? (q ? q + " meme" : "meme") : q;
@@ -315,7 +321,7 @@ Deno.serve(async (req) => {
       if (body.scan && Date.now() - scanDiag > 600_000) { scanDiag = Date.now(); // two fixed products, at most every 10 minutes
         const go = async (about: string, has: boolean, p: string) => { try { return parseJSON(await claude(SMART, scanPrompt(about, has), [{ role: "user", content: `Score this product: ${JSON.stringify(p)}` }], 1500, true)); } catch (e) { return "ERR " + (e instanceof Error ? e.message : String(e)); } };
         out.scan = await Promise.all([go(`About this person (their own answers): {"skin_type":"Oily","skin":["Acne","Dark marks"]}`, true, "CeraVe Moisturizing Cream tub"), go("No profile yet.", false, "St. Ives Apricot Scrub")]); }
-      if (body.songs) { const s = await songs("coldplay yellow").catch((e) => String(e)); out.songs = Array.isArray(s) ? { n: s.length, first: s[0] } : s; }
+      if (body.songs) { const go = async (q: string, kid: boolean) => { const s = await songs(q, kid).catch((e) => String(e)); return Array.isArray(s) ? { n: s.length, explicit: s.filter((x) => x.ex).length, top: s.slice(0, 3).map((x) => x.name + " / " + x.artist) } : s; }; out.songs = [await go("", false), await go("", true), await go("drake", false), await go("michael jackson", true)]; }
       if (body.eat && Date.now() - eatDiag > 300_000) { eatDiag = Date.now(); // one fixed place, saved after the first time
         try { const t0 = Date.now(), r = await eatPlace(admin, log, (a, b) => claude(SMART, a, [{ role: "user", content: b }], 8000, true), body.eat === "local" ? "Portillo's" : "In-N-Out Burger", ""); out.eat = r && { ...r, ms: Date.now() - t0, n: r.dishes.length, pub: r.dishes.filter((x: { src: string }) => x.src === "pub").length }; } catch (e) { out.eat = "ERR " + (e instanceof Error ? e.message : String(e)); } out.spent = spent; return json(out); }
       if (body.gifs) { // same fixed searches, at most every 10 minutes, so nobody can burn the hourly limit from here
@@ -357,8 +363,8 @@ Deno.serve(async (req) => {
     }
     if (kind === "songs") { // Apple's free song search. No AI, no cost. Previews are only ever streamed from Apple
       if (n >= LIMITS.songs) return json({ error: "That's a lot of searching. Try again tomorrow." }, 429);
-      const q = String(body.q ?? "").trim().slice(0, 60); if (q.length < 2) return json({ items: [] }); const key = "song|" + q.toLowerCase(), hit = GIFS.get(key); if (hit && Date.now() - hit.at < 3_600_000) return json(hit.data);
-      const r = await songs(q).catch(() => null); if (!r) return json({ error: "Song search is having a moment. Try again in a minute." }, 502);
+      const q = String(body.q ?? "").trim().slice(0, 60); if (q.length === 1) return json({ items: [] }); const { data: ag } = await admin.from("profiles").select("answers").eq("id", user.id).maybeSingle(), kid = !(Number(ag?.answers?.age) >= 18), key = "song|" + (kid ? "k|" : "a|") + q.toLowerCase(), hit = GIFS.get(key); if (hit && Date.now() - hit.at < 3_600_000) return json(hit.data);
+      const r = await songs(q, kid).catch(() => null); if (!r) return json({ error: "Song search is having a moment. Try again in a minute." }, 502);
       const data = { items: r }; if (GIFS.size > 200) GIFS.clear(); GIFS.set(key, { at: Date.now(), data }); admin.from("ai_usage").upsert({ user_id: user.id, day: today, kind, count: n + 1 }).then(() => {}); return json(data); }
     const { data: td } = await admin.rpc("ai_today");
     if (Number(td ?? 0) >= DAY_CAP) return json({ error: "The AI is resting for today. It's back tomorrow, and everything else still works." }, 429);

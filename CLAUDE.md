@@ -211,3 +211,4 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - Banners: jpg, gif, or a muted clip up to `BMAX` seconds (`bnTrim`, `bnCut`). `bnVid(path)` decides by file ending.
 - Post sound: `posts.music` (our track) or `posts.sound_path` (own file) plays over the post through `AUD`. `posts.song` is an Apple Music card, tap to preview through `SNG`. Apple and Spotify don't allow their songs over videos or synced to them: keep `SNG` separate, keep the badge and "courtesy of iTunes", stream only, never save previews.
 - Profile `invited` comes from the `people` function: members they invited who finished signing up and have a profile row.
+- Post songs (v7.2.1): `songs` with an empty q returns the US most played chart, `ex` marks explicit, clean only for under 18 or no age. Our 8 tracks are no longer offered on posts (he finds them goofy), old posts with `music` still play.
