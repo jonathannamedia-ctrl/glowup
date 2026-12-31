@@ -5,7 +5,7 @@ on:
   push:
     branches: [ios]
 permissions:
-  contents: read
+  contents: write # only to save the pictures on the ios-shots branch
 concurrency:
   group: ios-check
   cancel-in-progress: true
@@ -40,3 +40,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: iphone, path: shots, retention-days: 7 }
+      - name: Save the pictures where they can be looked at
+        if: always()
+        run: |
+          cd shots && for f in *.png; do sips -Z 1200 "$f" >/dev/null; done; head -c 200000 console.txt > c && mv c console.txt
+          git init -q && git checkout -q -b ios-shots && git add -A && git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "$GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-shots
