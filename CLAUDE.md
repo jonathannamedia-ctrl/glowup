@@ -196,3 +196,8 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - Big button = `openQA()`. While a lock-in runs it shows the time (body class `lk-live`).
 - Track rows are `hubTiles()`: tap = open, round button = do it (`data-qa`, `data-stepr`, `data-sec`).
 - Styles: the `/* v7` block, last. The look before this is git tag `look-v63`.
+
+## v7.1 Eating out
+- `eat` action in `supabase/functions/ai`: finds a restaurant's menu with web search, saved in table `eats` for 45 days for everyone (service_role only). Modes: place (default), `menu` (photo, not saved), `ask`. About $0.04 and 65 s for a new place, free after that. Self-check: diag with `"eat": true` or `"eat": "local"`.
+- App: `drawEat` (card on the Food page), `eatGo`, `eatPhoto`, `eatNear` (OpenStreetMap, location rounded to 3 decimals), `eatShow`, `eatDraw`. Ranking is math in the app: `eatBudget` (what's left today) and `eatFit` (protein, calories, food score, minus heavy salt and saturated fat). Never let the AI rank.
+- Dish `src` is "pub" (published by the restaurant) or "est". Always show which. Logged meals have `src: "out"`.
