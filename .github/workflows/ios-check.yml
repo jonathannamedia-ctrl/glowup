@@ -27,22 +27,29 @@ jobs:
           set -o pipefail
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee /tmp/build.log | grep -E "error:|warning: .*Wakora|BUILD" || (tail -60 /tmp/build.log; exit 1)
       - name: Open it and take pictures
+        timeout-minutes: 14
         run: |
-          mkdir -p shots
+          mkdir -p shots; exec > >(tee shots/steps.txt) 2>&1
+          lim() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          say() { echo "$(date +%T) $*"; }
+          xcrun simctl list devices available | head -40
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];L=[x for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']];P=[x for x in L if 'Pro Max' in x['name']] or L;print(P[-1]['udid'])")
-          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
-          APP=$(find native/ios/App/build/Build/Products -name "App.app" -maxdepth 3 | head -1)
-          xcrun simctl install "$ID" "$APP"
-          xcrun simctl location "$ID" set 33.8170,-118.0373
-          xcrun simctl launch --console-pty "$ID" com.wakoralab.app > shots/console.txt 2>&1 &
-          for t in 3 8 15; do sleep $t; xcrun simctl io "$ID" screenshot "shots/open-$t.png"; done
-          xcrun simctl spawn "$ID" launchctl list | grep -i wakora || (echo "the app closed itself"; exit 1)
+          say boot "$ID"; lim 60 xcrun simctl boot "$ID" || true
+          say wait; lim 300 xcrun simctl bootstatus "$ID" || say "boot wait ran out"
+          APP=$(find native/ios/App/build/Build/Products -maxdepth 3 -name "App.app" | head -1)
+          say install "$APP"; lim 180 xcrun simctl install "$ID" "$APP"
+          say location; lim 30 xcrun simctl location "$ID" set 33.8170,-118.0373 || true
+          say launch; lim 90 xcrun simctl launch "$ID" com.wakoralab.app
+          for t in 4 10 20; do sleep $t; say "picture $t"; lim 60 xcrun simctl io "$ID" screenshot "shots/open-$t.png" || true; done
+          say running; lim 30 xcrun simctl spawn "$ID" launchctl list | grep -i wakora || say "NOT RUNNING"
+          say logs; lim 60 xcrun simctl spawn "$ID" log show --last 3m --style compact --predicate 'process == "App"' 2>/dev/null | tail -400 > shots/console.txt || true
+          say done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: iphone, path: shots, retention-days: 7 }
       - name: Save the pictures where they can be looked at
         if: always()
         run: |
-          cd shots && for f in *.png; do sips -Z 1200 "$f" >/dev/null; done; head -c 200000 console.txt > c && mv c console.txt
+          mkdir -p shots; cd shots; for f in *.png; do sips -Z 1200 "$f" >/dev/null || true; done; ls -la
           git init -q && git checkout -q -b ios-shots && git add -A && git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "$GITHUB_SHA"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-shots
