@@ -48,9 +48,8 @@ const geo = {
 Object.defineProperty(navigator, "geolocation", { value: geo, configurable: true });
 Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
 
-/* the page is the app: no pinch zoom, white status bar text, splash off once it's drawn */
+/* white status bar text, splash off once it's drawn */
 quiet(StatusBar.setStyle({ style: Style.Dark }));
-document.documentElement.classList.add("wk");
 const off = () => requestAnimationFrame(() => requestAnimationFrame(() => quiet(SplashScreen.hide({ fadeOutDuration: 150 }))));
 document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", off) : off();
 setTimeout(off, 4000);
