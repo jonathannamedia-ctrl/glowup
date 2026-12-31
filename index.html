@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{var _t=localStorage.getItem("gu_theme");if(/^(ember|ice|violet|rose|mono|black|paper)$/.test(_t)){document.documentElement.dataset.skin=_t;document.querySelector('meta[name="theme-color"]').content={ember:"#0f0b09",ice:"#080c0f",violet:"#0c0a12",rose:"#110a0d",mono:"#0a0a0a",black:"#000000",paper:"#f3f3ec"}[_t];if(_t==="paper")document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content="default"}}catch(e){}</script>
-<script>window.BUILD="1798557833";</script>
+<script>window.BUILD="1798686097";</script>
 <style>
 :root{color-scheme:dark;--bg:#0c0d0c;--card:#141614;--card2:#1b1e1a;--line:#262a24;--line2:#3a3f36;--ink:#f1f3ec;--mute:#8d8c88;--acc:#c6f432;--acc2:#ddff7a;--g1:#ddff7a;--g2:#a6cb33;--ar:198 244 50;--gr:22 23 22;--tint:color-mix(in srgb,var(--acc) 9%,var(--card));--tl:color-mix(in srgb,var(--acc) 24%,var(--card));--hot:#ff6a4d;--ok:#8fd6ae;--warn:#ffc45a;--ease:cubic-bezier(.2,.8,.2,1)}
 /* themes: each one only changes these colors, everything else reads them */
@@ -1254,6 +1254,16 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:non
 .bk-bad{display:flex;justify-content:space-between;align-items:center;gap:12px;border-color:var(--hot)}.bk-bad .btn{width:auto;flex:none;margin:0}.bk-w{text-align:center;padding:16px 0}.bk-w .spin{display:block;margin:0 auto 12px;position:static;opacity:1}.bk-w b,.bk-w small{display:block}.bk-p b{display:block}a.btn{text-decoration:none;display:flex;align-items:center;justify-content:center}
 .lk-m{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}.lk-m button{min-height:66px;border-radius:16px;border:1px solid var(--line2);background:var(--card2);color:var(--mute);font:13px inherit;font-family:inherit}.lk-m b{display:block;font:700 24px/1.1 "Space Grotesk",sans-serif;color:var(--ink)}.lk-m .on{background:var(--acc);color:#10130a}.lk-m .on b{color:#10130a}.lk-ov{z-index:40;background:radial-gradient(circle at 50% 38%,rgb(var(--ar)/.2),transparent 62%),var(--bg);text-align:center}.lk-top{display:flex;justify-content:flex-end}.lk-top .btn{width:auto;margin:0}.lk-c{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}.lk-c h2{font-size:28px;margin:26px 0 6px;overflow-wrap:anywhere}.lk-c p{color:var(--mute);margin:0 0 6px}.lk-c .ds-q{color:var(--ink);margin-top:24px}.lk-c .ds-3{width:100%;max-width:340px}.lk-r{position:relative;width:min(72vw,280px);aspect-ratio:1;display:grid;place-items:center}.lk-r svg{position:absolute;inset:0;transform:rotate(-90deg)}.lk-r circle{fill:none;stroke:var(--line);stroke-width:12}.lk-r #lkArc{stroke:var(--acc);stroke-linecap:round;transition:stroke-dashoffset 1s linear}.lk-r b{font:700 58px/1 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
 #mnSeg button{font-size:14.5px}
+/* v6.2 */
+.tdcard{padding:24px 22px 14px;margin:0 0 44px}.td-f{display:flex;gap:10px;align-items:center;margin:10px 0 8px}.td-f input{flex:1;min-width:0;min-height:52px;border-radius:16px;border:0;background:var(--card2);color:var(--ink);font:16px Inter,sans-serif;padding:0 16px}.td-f input:focus{outline:2px solid var(--acc);outline-offset:-2px}.td-f>button:not(.btn){flex:none;width:52px;height:52px;border:0;border-radius:16px;background:var(--acc);color:#10130a;display:grid;place-items:center;cursor:pointer}.td-f>button .ic{width:22px;height:22px;stroke-width:2.4}.td-f .btn{flex:none;width:auto;margin:0;min-height:52px;padding:0 20px}
+.tdr{display:flex;align-items:center;gap:16px;min-height:62px;border-bottom:1px solid var(--line)}.tdr:last-of-type{border-bottom:0}.td-c{width:28px;height:28px;border-radius:10px;border:2px solid var(--mute);background:none;display:grid;place-items:center;flex:none;padding:0;cursor:pointer;transition:background .25s,border-color .25s,transform .25s;position:relative}.td-c::after{content:"";position:absolute;inset:-12px}.td-c:active{transform:scale(.9)}.td-c svg{width:15px;height:15px;fill:none;stroke:#10130a;stroke-width:2.6;opacity:0;transition:opacity .25s}.tdr.done .td-c{background:var(--acc);border-color:var(--acc)}.tdr.done .td-c svg{opacity:1}.td-t{flex:1;min-width:0;text-align:left;background:none;border:0;color:var(--ink);padding:13px 0;cursor:pointer;font:inherit}.td-t b{display:block;font:500 16.5px/1.35 Inter,sans-serif;overflow-wrap:anywhere;transition:color .25s}.td-t small{display:block;color:var(--mute);font-size:14px;margin-top:3px}.td-t .late{color:#ffb054}.tdr.done .td-t b{color:var(--mute);text-decoration:line-through}[data-skin=paper] .td-t .late{color:#8a5200}
+.au{display:flex!important;align-items:center;gap:5px;color:var(--acc2)!important}.au .ic{width:13px;height:13px;flex:none;stroke:currentColor}.td-p{position:relative;overflow:hidden}.td-p>span{font:inherit;color:inherit}.fe small .scp{margin:0 7px 0 0;padding:3px 6px}.td-p input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}.ev-r input#auN{width:130px;background:var(--card2);border:0;border-radius:14px;color:var(--ink);font:500 16px Inter,sans-serif;min-height:44px;padding:0 14px;text-align:right}#auS{margin:12px 0 20px}#auK{max-width:190px}
+.scc{--sc:#8fd6ae;background:var(--card2);border-radius:24px;padding:22px;margin:16px 0}.g4{--sc:#7fdc9c}.g3{--sc:#c6e24a}.g2{--sc:#ffb648}.g1{--sc:#ff7b63}.sc-h{display:flex;align-items:center;gap:16px}.sc-h>b{font:700 48px/1 Sora,sans-serif;color:var(--sc);letter-spacing:-.02em}.sc-h em{display:block;font:700 20px "Space Grotesk",sans-serif}.sc-h small{color:var(--mute);font-size:14px}.sc-b{height:8px;border-radius:8px;background:var(--line2);overflow:hidden;margin:16px 0 4px}.sc-b i{display:block;height:100%;border-radius:8px;background:var(--sc);transform-origin:0 50%;animation:fscG .9s .1s cubic-bezier(.3,.7,.2,1) both}.still .sc-b i{animation:none;transition:width .5s}.sc-d{margin:14px 0 0;font-size:15.5px;line-height:1.45}
+.scc ul,.scu{list-style:none;margin:10px 0 0;padding:0}.scc li,.scu li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;margin:0}.scc li i,.scu li i{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 17px/1 Inter,sans-serif;font-style:normal;color:#10130a;background:#7fdc9c}.scc li.dn i,.scu li.dn i{background:#ff7b63}.scc li b,.scu li b{display:block;font-weight:600;font-size:15.5px}.scc li small,.scu li small{display:block;color:var(--mute);font-size:14px;line-height:1.4;margin-top:2px}.scc.ask{padding:18px 20px}.scc.ask p{margin:0 0 10px}.scc.ask .btn{margin:0}.scc.ask .btn+p{margin:10px 0 0}
+.scp{display:inline-block;font:700 12px/1 Sora,sans-serif;font-style:normal;background:var(--sc);color:#10130a;border-radius:8px;padding:5px 7px;margin-left:8px;vertical-align:1px}.sc2{display:flex;gap:12px;margin:4px 0}.sc2>div{flex:1;background:var(--card2);border-radius:20px;padding:18px}.sc2 b{display:block;font:700 40px/1 Sora,sans-serif;color:var(--sc)}.sc2 em{display:block;font:700 16px "Space Grotesk",sans-serif;margin-top:8px}.sc2 small{color:var(--mute);font-size:14px}.pc p.pfit{margin:4px 0 0;font-size:16px;line-height:1.5}.pread{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}.pread .linkbtn{margin:0;padding:12px 0}
+[data-skin=paper] .g4{--sc:#1d7a3f}[data-skin=paper] .g3{--sc:#5d7300}[data-skin=paper] .g2{--sc:#a05a00}[data-skin=paper] .g1{--sc:#c23a22}[data-skin=paper] .scp{color:#fff}
+.lk-pk{justify-content:flex-start;flex-wrap:wrap}.lk-pk .chip{max-width:100%;white-space:normal;text-align:left}#lkMs{grid-template-columns:repeat(auto-fit,minmax(58px,1fr))}.lk-got{display:grid;gap:8px;margin:18px 0 6px}.lk-got span{display:inline-flex;align-items:center;justify-content:center;gap:9px;font-weight:600;color:var(--acc2)}.lk-got svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.6}
+@media (prefers-reduced-motion:reduce){.sc-b i{animation:none}}
 /* v6.1 */
 #netBar{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);transform:translate(-50%,-90px);z-index:470;display:flex;align-items:center;gap:10px;padding:11px 18px;border-radius:99px;background:#2b1a14;color:#ffd9cc;border:1px solid #6b3526;font:600 14px/1 Inter,sans-serif;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4);transition:transform .5s cubic-bezier(.3,.7,.2,1),background .3s,color .3s,border-color .3s;pointer-events:none}#netBar.on{transform:translate(-50%,0)}
 #netBar i{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin 1s linear infinite}#netBar.ok{background:var(--acc);color:#101210;border-color:transparent}#netBar.ok i{animation:none;border-color:#101210;background:#101210;width:8px;height:8px}
@@ -1394,6 +1404,7 @@ body.dm-pin{position:fixed;left:0;right:0;width:100%;overflow:hidden}#dmOv{trans
       <div class="card ds" id="slCard" hidden></div><div class="card ds" id="dsCard" hidden></div><div class="card evcard" id="evCard" hidden></div><div id="lkLive" hidden></div>
       <div class="card now" id="nowCard"><span class="dot"></span><div><div class="kicker" id="nowTime">Now</div><b id="nowWhat">…</b><div class="mute small" id="nowNext"></div></div></div>
       <div id="dayBox"><div class="gtabs" id="grpTabs"></div><div id="list"></div><div id="qList" hidden></div></div>
+      <div class="card tdcard" id="tdCard" hidden></div>
       <div class="tl6" id="hmTiles"></div>
       <div id="crewRow" hidden></div>
       <div class="card hubc" id="setupCard" hidden></div>
@@ -1432,7 +1443,8 @@ body.dm-pin{position:fixed;left:0;right:0;width:100%;overflow:hidden}#dmOv{trans
     </div>
     <div id="prodPane" hidden>
     <button class="btn acc scanbtn" type="button" id="scanBtn"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/></svg>Scan a product</button>
-    <p class="mute small">Snap the front, or the ingredient list for a better read.</p>
+    <p class="mute small">Cleanser, toner, serum, sunscreen, body wash, shampoo, toothpaste, supplements, anything. The ingredient list gives the most exact score.</p>
+    <form class="td-f" id="pName"><input id="pNameI" maxlength="80" placeholder="Or type the product name" autocomplete="off" aria-label="Product name"><button type="submit" class="btn" id="pNameB"><span class="bl">Score</span><span class="spin"></span></button></form>
     <div class="ptabs" id="ptabs" role="group" aria-label="Filter products"></div>
     <div id="plist"></div>
     </div>
@@ -1450,7 +1462,7 @@ body.dm-pin{position:fixed;left:0;right:0;width:100%;overflow:hidden}#dmOv{trans
   <section class="view" id="v-coach">
     <div class="co-top"><h2>Coach</h2><div><button type="button" class="chip" id="coHist"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 8v4l3 2"/></svg>Past chats</button><button type="button" class="chip" id="coNew"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New</button></div></div>
     <div class="actions2">
-      <button class="bigact" type="button" id="goScan"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/></svg><b>Scan a product</b><small>Photo → verdict</small></button>
+      <button class="bigact" type="button" id="goScan"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/></svg><b>Scan a product</b><small>Photo → score</small></button>
       <button class="bigact" type="button" id="goCheck"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/></svg><b>Weekly check-in</b><small>Photo + weight → feedback</small></button>
     </div>
     <div class="thread" id="thread"></div>
@@ -1488,7 +1500,7 @@ body.dm-pin{position:fixed;left:0;right:0;width:100%;overflow:hidden}#dmOv{trans
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798557833"></script>
-<script src="app.js?v=1798557833"></script>
+<script src="config.js?v=1798686097"></script>
+<script src="app.js?v=1798686097"></script>
 </body>
 </html>

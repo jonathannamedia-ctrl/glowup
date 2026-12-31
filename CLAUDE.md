@@ -170,3 +170,11 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - `sw.js` now keeps a copy of the app shell, network first, used only when the network fails. `version.txt` and data are never cached.
 - `openPost(id)` = one post from a profile with likes and comments. Use `postOf(id)` to find a post, not `FEED.find`.
 - Class names that already mean something: `.sr` (screen reader only, hides things), `.one`, `.new`. The story ring was `.sr` and hid people's pictures; it's `.ringd` now.
+
+## v6.2 (Dec 30 2026)
+- Checks itself off: `guessAuto(name)` turns a habit or to-do name into rules `{k, n}` (water, protein, cal, meals, gym, lock, sleep, bed, up, journal, weigh, photo, money, project). `h.auto` = picked by hand, `{k:"off"}` = turned off, missing = from the name. Keep `auto` when copying a habit. `autoRun(k)` runs inside `saveDay`, `autoDay()` covers things that don't live in the day (journal, weight, photos) through `xpTick`. Only after `loadAll` (`autoOn`), or an old phone copy could overwrite newer days. `_a` = the app ticked it, `_x` = the person unticked it, leave it alone. New kinds of logging need a case in `autoVal`, `AUTO` and `autoSay`.
+- Lock-ins: finished ones are in `D[day].lkl = [{w, m}]`, matched to items by name (`sameLk`). The timer counts by itself when it runs out (`lkAsked`), "I didn't really do it" takes it back (`lkUncredit`). "I already did it" = `lkDid`, saved as a quiet, finished lock.
+- To-dos: table `todos` (supabase/v62.sql), `TD`, `tdPut` works offline (`_q` = not sent yet). They never count for the streak. `base` = a day the app doesn't touch it.
+- Food score 0 to 100 is worked out in the app (`fPts`, `fScore`), not by the AI. Each item carries `fiber, sugar (added), sat, sodium, plants, level`. `uKeep`/`nKeep` carry them along, always copy items with those. Older food gets them from ai `foodfix` mode `score`. Hidden for under 18.
+- Product score: ai `scan` takes a photo, a typed `name`, or an `id` to score again. `overall` = most people, `you` = null without a skin type or concern (hair type for hair). The server decides that, not the model. `stop` (allergy, prescription, pregnancy) caps it at 15 and says Skip.
+- Words for scores: `SCW` (75 Great, 55 Good, 35 Okay, under that Bad). Same bands in the scan prompt.
