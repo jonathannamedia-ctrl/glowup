@@ -1,0 +1,12 @@
+{
+  "appId": "com.wakoralab.app",
+  "appName": "Wakora Lab",
+  "webDir": "www",
+  "backgroundColor": "#0c0d0c",
+  "appendUserAgent": "WakoraLab-iOS/1.0 (hello@wakoralab.com)",
+  "ios": { "contentInset": "never" },
+  "plugins": {
+    "SplashScreen": { "launchAutoHide": false, "backgroundColor": "#0c0d0c" },
+    "PushNotifications": { "presentationOptions": [] }
+  }
+}

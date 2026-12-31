@@ -67,6 +67,24 @@ async function getKeys(admin: DB): Promise<Keys> {
     ({ data } = await admin.from("push_config").select("pub,priv").eq("id", 1).maybeSingle()); }
   KEYS = { pub: data.pub, priv: data.priv }; return KEYS;
 }
+// iPhone app: straight to Apple. Jonathan's key lives in the function secrets: APNS_KEY (the .p8 text), APNS_KEY_ID, APNS_TEAM_ID
+let AJ: { t: string; at: number } | null = null;
+export async function apnsJwt(pem: string, kid: string, team: string) {
+  if (AJ && Date.now() - AJ.at < 45 * 60000) return AJ.t;
+  const b = (s: string) => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const raw = Uint8Array.from(atob(pem.replace(/-----[^-]+-----|\\n|\s/g, "")), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", raw, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const h = b(JSON.stringify({ alg: "ES256", kid })) + "." + b(JSON.stringify({ iss: team, iat: Math.floor(Date.now() / 1000) }));
+  const s = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(h)));
+  AJ = { t: h + "." + b(String.fromCharCode(...s)), at: Date.now() }; return AJ.t;
+}
+async function apns(tok: string, note: { title: string; body: string; url?: string; tag?: string }, pref: string) {
+  const E = (k: string) => (globalThis as DB).Deno.env.get(k) ?? "", key = E("APNS_KEY"), kid = E("APNS_KEY_ID"), team = E("APNS_TEAM_ID"); if (!key || !kid || !team) return { ok: false, gone: false };
+  const r = await fetch("https://api.push.apple.com/3/device/" + tok, { method: "POST", headers: { authorization: "bearer " + await apnsJwt(key, kid, team), "apns-topic": "com.wakoralab.app", "apns-push-type": "alert", "apns-priority": "10", "apns-expiration": String(Math.floor(Date.now() / 1000) + 86400), ...(note.tag ? { "apns-collapse-id": note.tag.slice(0, 60) } : {}) },
+    body: JSON.stringify({ aps: { alert: { title: note.title, body: note.body }, sound: "default", "thread-id": pref }, url: note.url ?? APP }) });
+  const why = r.ok ? "" : await r.text(); if (!r.ok) console.error("apns", r.status, why.slice(0, 200));
+  return { ok: r.ok, gone: r.status === 410 || /BadDeviceToken|Unregistered/.test(why) };
+}
 // once per event key: returns false if it already happened
 async function once(admin: DB, key: string) { const { error } = await admin.from("push_log").insert({ key }); return !error; }
 
@@ -96,6 +114,7 @@ async function sendTo(admin: DB, users: string[], pref: string, note: Note, from
   let sent = 0;
   const push = async (s: Sub) => {
     try {
+      if (s.endpoint.startsWith("apns:")) { const a = await apns(s.endpoint.slice(5), note, pref); if (a.ok) sent++; else if (a.gone) await admin.from("push_subs").delete().eq("endpoint", s.endpoint); return; }
       const r = await fetch(s.endpoint, { method: "POST", headers: { Authorization: await vapidHeader(s.endpoint, keys), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "high", ...(note.tag ? { Topic: note.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) } : {}) }, body: await encryptPayload(s.p256dh, s.auth, body) });
       if (r.status === 404 || r.status === 410) await admin.from("push_subs").delete().eq("endpoint", s.endpoint);
       else if (r.ok) sent++; else console.error("push", r.status, (await r.text()).slice(0, 200));
