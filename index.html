@@ -16,7 +16,7 @@
 <link rel="preload" href="fonts/sg7.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/in5.woff2" as="font" type="font/woff2" crossorigin>
 <script>try{var _t=localStorage.getItem("gu_theme");if(/^(ember|ice|violet|rose|mono|black|paper)$/.test(_t)){document.documentElement.dataset.skin=_t;document.querySelector('meta[name="theme-color"]').content={ember:"#0f0b09",ice:"#080c0f",violet:"#0c0a12",rose:"#110a0d",mono:"#0a0a0a",black:"#000000",paper:"#f3f3ec"}[_t];if(_t==="paper")document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content="default"}}catch(e){}</script>
-<script>window.BUILD="1798692598";</script>
+<script>window.BUILD="1798694353";</script>
 <style>
 @font-face{font-family:Grot;src:url(fonts/sg5.woff2) format("woff2");font-weight:400 500;font-display:swap}@font-face{font-family:Grot;src:url(fonts/sg7.woff2) format("woff2");font-weight:600 800;font-display:swap}@font-face{font-family:Inter;src:url(fonts/in5.woff2) format("woff2");font-weight:400 500;font-display:swap}@font-face{font-family:Inter;src:url(fonts/in7.woff2) format("woff2");font-weight:600 800;font-display:swap}
 :root{color-scheme:dark;--bg:#0c0d0c;--card:#181b18;--card2:#232722;--line:#2b2f29;--line2:#3a3f36;--ink:#f1f3ec;--mute:#8d8c88;--acc:#c6f432;--acc2:#ddff7a;--g1:#c6f432;--g2:#c6f432;--ar:198 244 50;--gr:22 23 22;--tint:color-mix(in srgb,var(--acc) 9%,var(--card));--tl:color-mix(in srgb,var(--acc) 24%,var(--card));--hot:#ff6a4d;--ok:#8fd6ae;--warn:#ffc45a;--ease:cubic-bezier(.2,.8,.2,1)}
@@ -1455,32 +1455,75 @@ h1,h2,h3,.hello{letter-spacing:-.03em}h1,h2,h3{font-weight:700}
 .tabbar{background:color-mix(in srgb,var(--card) 88%,transparent);box-shadow:0 12px 34px rgba(0,0,0,.4)}.tabbar .pill{transition:transform .5s cubic-bezier(.3,1.15,.4,1),width .3s}.tabbar a{font-size:11px}
 .view .seg button{transition:color .3s}
 .calm .ring path,.calm .t6-w,.calm .tx,.calm .box::before{transition:none!important}.calm .t6-w svg,.calm .flm svg{animation:none!important}
+/* v7: the layout. Five places, one big button. Keep this block last */
+.screen{padding-top:calc(env(safe-area-inset-top) + 16px);padding-bottom:calc(env(safe-area-inset-bottom) + 116px)}
+.btn,.btn.sm,.ds-3 button,.ds .mc-f .btn,.chip{border-radius:99px!important}.btn.ghost{border:0}
+.td-h{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:0 0 18px;min-height:52px}.td-h h2{margin:0}.td-h .hello{font-size:25px;line-height:1.1;margin:0;overflow-wrap:anywhere}.td-h .hm-ic{grid-area:auto;gap:10px}.hm-b{width:46px;height:46px;background:var(--card)}
+[data-skin=paper] .ds-run,[data-skin=paper] .cc-go{background:var(--g1)}.td-d{white-space:nowrap;display:inline-flex;align-items:center;gap:5px;background:none;border:0;color:var(--mute);font-size:15px;padding:5px 0;min-height:32px;cursor:pointer}.td-d .ic{width:16px;height:16px}
+/* week */
+.wk7{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:0 0 18px}.wk7 button{background:none;border:0;color:var(--mute);padding:4px 0;display:grid;justify-items:center;gap:7px;cursor:pointer;min-height:66px}.wk7 small{font-size:13px}.wk7 i{position:relative;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:conic-gradient(var(--ink) calc(var(--p)*1%),var(--card2) 0);isolation:isolate;transition:transform .3s var(--spring)}.wk7 i::before{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--bg);z-index:-1}.wk7 b{font:600 15px Inter,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+.wk7 .ok i{background:conic-gradient(var(--acc) calc(var(--p)*1%),color-mix(in srgb,var(--acc) 25%,var(--card2)) 0)}.wk7 .on i::before{inset:0;background:var(--ink)}.wk7 .on b{color:var(--bg)}.wk7 .on small{color:var(--ink);font-weight:600}.wk7 .on i{transform:scale(1.06)}.wk7 button:active i{transform:scale(.9)}
+/* the day card: turns the accent when the day counts */
+.hero5{background:var(--card);border-radius:32px;padding:22px;margin:0 0 14px;transition:background .6s ease .15s,color .5s ease .15s;overflow:hidden}.hr-g{display:grid;grid-template-columns:138px minmax(0,1fr);gap:20px;align-items:center}
+.hero5 .ringwrap,.hero5 .ring{width:138px;margin:0}.hero5 .rc b{font-size:38px}.hero5 .rc span{font-size:14px;margin-top:4px}.ring path,.ring circle{stroke-width:15}.r-go{border-width:3px}
+#lvBox{display:block;margin:0;text-align:left}#lvBox .hr-l{font:700 21px/1.22 Grot,sans-serif;letter-spacing:-.02em;margin:0 0 16px;color:var(--mute)}#lvBox .hr-l b{color:var(--ink);font-weight:700}#lvBox .hr-c{display:flex;gap:18px;flex-wrap:nowrap}.hr-b{background:none;border:0;padding:0;color:var(--ink);text-align:left;cursor:pointer;margin:0!important;min-height:44px}.hr-b b{display:block;font:700 22px/1 Grot,sans-serif;letter-spacing:-.03em}.hr-b small{display:block;white-space:nowrap;color:var(--mute);font-size:12.5px;line-height:1.25;margin-top:5px}
+.hero5.hc{background:var(--g1);color:#10130a}.hc #lvBox .hr-l,.hc #lvBox .hr-l b,.hc .hr-b,.hc .rc b{color:#10130a}.hc .hr-b small,.hc .rc span,.hc #lvBox .hr-l{color:rgba(16,19,10,.72)}.hc .ring #segB *{stroke:rgba(16,19,10,.14)}.hc .ring #segF path{stroke:#10130a}.hc .r-go{border-color:#10130a}.won .rc b{animation-name:rNum2}
+/* four that fill */
+.pil{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}.pil .t6{height:178px;border-radius:28px;background:var(--card);overflow:hidden}.pil .t6-m{padding:16px 6px 0!important;align-items:center;justify-content:flex-start;text-align:center}.pil .t6-i{margin:0 0 10px}.pil .t6-i svg{width:22px;height:22px}.pil .t6-m b{font-size:20px!important;line-height:1.1;max-width:100%}.pil .t6-m b i{font-size:13px;margin:0;color:color-mix(in srgb,var(--ink) 66%,transparent)}.pil .t6-w{transform:translateY(calc((1 - var(--p,0))*(100% + 12px)))}.pil .t6-m small{font-size:12px!important;margin-top:4px;white-space:nowrap;color:color-mix(in srgb,var(--ink) 66%,transparent)}
+.pil .t6-water .t6-m b{font-size:20px!important}.pil .t6-water{grid-row:auto}.pil .t6-p,.pil .t6-water .t6-p{position:absolute;left:50%!important;right:auto!important;top:auto!important;bottom:14px!important;margin-left:-23px;width:46px!important;height:46px!important;border-radius:50%;background:var(--card2);color:var(--ink);display:grid;place-items:center;transition:transform .3s var(--spring)}.pil .t6-p .ic{width:20px;height:20px}.pil .t6-water .t6-p{background:var(--tc);color:#06141b}.pil .t6-p:active{transform:scale(.86)}.pil .t6-w svg{height:9px}
+/* the list */
+.dayc{padding:14px 20px 10px!important;margin:0 0 14px!important}.dayc .gtabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin:0 -8px 4px;padding:4px;background:var(--card2);border-radius:22px;overflow:visible}.dayc .gtabs button{display:grid;justify-items:center;gap:1px;padding:8px 2px;min-height:52px;background:none;border-radius:18px;font-size:14px;transition:background .3s,color .3s}.dayc .gtabs button.on{background:var(--ink)}.dayc .gtabs .ic{display:none}.dayc .gtabs small{font-size:12px}
+#list .task,#v-today .task{padding:15px 0;min-height:62px;gap:16px}.rt-ed{margin:2px 0 0;color:var(--mute);font-size:15px}
+#v-today .ds{padding:18px 20px 20px;margin:0 0 14px}.ds-t{margin:0 0 16px;gap:6px}.ds-t span{font-size:0}.ds-t i{margin:0;height:4px}.ds-q{font-size:20px;margin-bottom:2px}.ds p{font-size:15px;margin:4px 0 0}.ds-3{margin-top:14px;gap:10px}.ds-3 button{min-height:48px;font-size:16px}.ds-f{display:none}.ds .mc-f{margin-top:14px}.ds .mc-f input,.ds .mc-f .btn{min-height:48px;border-radius:99px;padding-inline:18px}
+.tdcard,#v-today .card{margin:0 0 14px}
+/* people */
+#v-people .fstrip{margin:0 -20px 24px;padding:4px 20px}#v-people .sec-h{margin:0 2px 12px}#v-people .sec-h b{font-size:17px}#v-people #lkLive{margin:0 0 24px}.crw em{font-style:normal;font-weight:600;font-size:14px;background:var(--ink);color:var(--bg);border-radius:99px;padding:8px 14px;margin-left:4px}.hseg{grid-template-columns:repeat(3,1fr);background:var(--card);border-radius:99px;padding:5px;margin:0 0 22px;isolation:isolate}.hseg button{min-height:46px;z-index:1}.hseg button.on{color:var(--bg)}.hseg::after{top:5px;bottom:5px;left:5px;height:auto;width:calc((100% - 10px)/3);background:var(--ink);border-radius:99px;z-index:0}
+/* seg controls share that shape */
+div.seg,.view .seg{border-radius:99px;border:0;background:var(--card)}div.seg i{border-radius:99px}.seg button{border-radius:99px}.sheet div.seg{background:var(--card2)}
+/* track */
+.hub-top{margin:0 0 18px}.hub-top h2{margin:0}.trk-w{display:block!important;margin:0}.trk{padding:18px 20px 8px!important;margin:0 0 14px!important}.trk h3{font:500 15px Inter,sans-serif;letter-spacing:0;color:var(--mute);margin:0 0 2px}
+.trk-top{width:100%;display:grid;grid-template-columns:1fr auto;gap:18px 10px;align-items:center;text-align:left;background:var(--card);border:0;border-radius:32px;padding:22px;color:var(--ink);cursor:pointer;margin:0 0 14px;transition:transform .25s var(--spring)}.trk-top:active{transform:scale(.98)}.trk-top b{display:block;font:700 24px/1.1 Grot,sans-serif;letter-spacing:-.03em}.trk-top small{color:var(--mute);font-size:15px;display:block;margin-top:5px}.trk-top .tl-s{margin:0}
+.trk-r{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}.trk-r:last-child{border:0}.trk-m{flex:1;min-width:0;display:flex;align-items:center;gap:16px;background:none;border:0;color:var(--ink);text-align:left;padding:15px 0;cursor:pointer;min-height:72px}.trk-m .ti{flex:none;background:none;width:26px;height:26px;color:var(--tc);display:grid;place-items:center}.trk-m .ti .ic{width:26px;height:26px}.trk-m>span:last-child{min-width:0}.trk-m b{display:block;font:600 17px/1.2 Inter,sans-serif}.trk-m small{display:block;color:var(--mute);font-size:14px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk-a{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:var(--card2);color:var(--ink);display:grid;place-items:center;cursor:pointer;transition:transform .3s var(--spring)}.trk-a:active{transform:scale(.86)}.trk-a .ic,.trk-a svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.trk-m:active{opacity:.6}.trk-r>.chev,.trk-r>.ic{margin-right:13px;color:var(--mute);width:20px;height:20px}
+[data-skin=paper] .trk-m .ti,[data-skin=paper] .qa9 span,[data-skin=paper] .pil .t6-i{color:color-mix(in srgb,var(--tc) 58%,#000)}
+/* you */
+.you-h{display:flex;align-items:center;gap:14px;margin:0 0 20px}.you-h #meBtn{width:64px;height:64px;font-size:24px;background:var(--acc);color:#10130a}.you-n{flex:1;min-width:0;background:none;border:0;color:var(--ink);text-align:left;padding:6px 0;cursor:pointer}.you-n b{display:block;font:700 26px/1.1 Grot,sans-serif;letter-spacing:-.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.you-n small{color:var(--mute);font-size:15px}.view .seg{margin-bottom:18px}
+.pgb{display:flex;align-items:center;justify-content:flex-start;gap:14px}.pgb h2{margin:0}.co-top.pgb>div{margin-left:auto}.co-top.pgb h2{font-size:26px}.j-top.pgb .kicker{margin-top:3px}
+/* the bar */
+.tabbar{left:0;right:0;width:100%;max-width:none;transform:translate3d(0,0,0);bottom:0;border-radius:0;border:0;border-top:1px solid var(--line);background:color-mix(in srgb,var(--bg) 92%,transparent);box-shadow:none;padding:9px max(6px,calc(50vw - 270px)) calc(env(safe-area-inset-bottom) + 8px);align-items:center}
+.tabbar a{min-height:54px;padding:4px 0;gap:4px;font-size:11.5px;font-weight:500;border-radius:16px}.tabbar a svg{width:25px;height:25px;stroke-width:1.7}.tabbar a.on svg{transform:none;animation:none;stroke-width:2.1}.tabbar a.on{color:var(--ink)}.tabbar a:active svg{transform:scale(.86)}
+.tabbar .pill{top:-1px;bottom:auto;height:3px;background:none!important;border-radius:0;left:6px}.tabbar .pill::after{content:"";position:absolute;left:50%;top:0;width:30px;margin-left:-15px;height:3px;border-radius:0 0 3px 3px;background:var(--ink)}
+.tb-go{justify-self:center;width:64px;height:56px;border:0;border-radius:22px;background:var(--g1);color:#10130a;display:grid;place-items:center;cursor:pointer;position:relative;z-index:1;transition:transform .35s var(--spring)}.tb-go:active{transform:scale(.88)}.tb-go svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;transition:transform .4s var(--spring)}.sheet-on .tb-go svg{transform:rotate(45deg)}.tb-go b{display:none;font:700 17px Grot,sans-serif;font-variant-numeric:tabular-nums}.lk-live .tb-go b{display:block}.lk-live .tb-go svg{display:none}
+body:has(#dmN:not([hidden])) .tabbar [data-v=people]::after{content:"";position:absolute;top:3px;left:calc(50% + 9px);width:10px;height:10px;border-radius:50%;background:var(--hot);box-shadow:0 0 0 2px var(--bg)}
+#appScreen:has(#v-coach.on){padding-bottom:calc(env(safe-area-inset-bottom) + 80px)}.composer{bottom:calc(env(safe-area-inset-bottom) + 84px);border-radius:28px}.toast{bottom:calc(env(safe-area-inset-bottom) + 90px)}
+/* launcher */
+.lch-l{display:grid;gap:14px;background:var(--g1);color:#10130a;border-radius:28px;padding:20px}.lch-l>b{font:700 26px/1 Grot,sans-serif;letter-spacing:-.03em}.lch-l>div{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.lch-l button{border:0;border-radius:20px;background:rgba(16,19,10,.1);color:#10130a;min-height:62px;font:700 22px/1 Grot,sans-serif;cursor:pointer;transition:transform .3s var(--spring),background .2s}.lch-l button:active{transform:scale(.92);background:rgba(16,19,10,.22)}.lch-l small{display:block;font:500 12.5px Inter,sans-serif;margin-top:4px}.lch-l p{display:flex;justify-content:space-between;margin:0}.lch-l p button{background:none;min-height:36px;padding:0;font:600 15px Inter,sans-serif}.lch-r{width:100%;display:flex;align-items:center;gap:16px;border:0;border-radius:28px;background:var(--g1);color:#10130a;padding:20px 22px;cursor:pointer}.lch-r b{font:700 32px/1 Grot,sans-serif;font-variant-numeric:tabular-nums}.lch-r span{font-weight:600}
+.qa9{grid-template-columns:repeat(4,1fr);gap:4px;margin:14px 0 8px}.qa9 button{background:none;padding:14px 0 12px;font-size:13px;font-weight:500;border-radius:20px;gap:8px}.qa9 button:active{background:var(--card2)}.qa9 span{width:52px;height:52px;border-radius:50%;background:var(--card2);color:var(--tc)}.qa9 span .ic{width:24px;height:24px}
+.lch-c{width:100%;display:flex;align-items:center;gap:12px;border:0;background:var(--card2);color:var(--ink);border-radius:99px;min-height:56px;padding:0 20px;font:500 16px Inter,sans-serif;cursor:pointer}.lch-c span{flex:1;text-align:left}
+@media(max-width:350px){.hr-g{grid-template-columns:112px minmax(0,1fr);gap:14px}.hero5 .ringwrap,.hero5 .ring{width:112px}.hero5 .rc b{font-size:31px}#lvBox .hr-l{font-size:18px}.pil{gap:7px}.wk7 i{width:36px;height:36px}#lvBox .hr-c{gap:12px}}
 </style>
 <main class="screen" id="appScreen" hidden>
   <section class="view" id="v-today">
-    <div class="hm-top"><div><div class="kicker" id="dateLbl">Today</div><div class="hello" id="hello">Lock in.</div></div>
-      <div class="hm-ic"><button type="button" class="hm-b plus5" id="qaBtn" aria-label="Add something"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="hm-b" id="nbBtn" aria-label="Notifications"><svg class="ic" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.500 7.500 2.500 7.500h-17S6 15 6 9M10 20a2.200 2.200 0 0 0 4 0"/></svg><em id="nbN" hidden></em></button><button type="button" class="hm-b" id="dmBtn" aria-label="Messages"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><em id="dmN" hidden></em></button><button class="avatar" id="meBtn" type="button" aria-label="My profile">?</button></div></div>
-    <div class="fstrip hscroll" id="fStrip" hidden></div>
-    <div class="hseg" id="hmSeg"><button type="button" class="on" data-h="day">My day</button><button type="button" data-h="feed">Feed</button><button type="button" data-h="circles">Circles</button><button type="button" data-h="board">Ranks</button></div>
+    <div class="td-h"><div><h1 class="hello" id="hello">Lock in.</h1><button type="button" class="td-d" data-cal-open><span id="dateLbl">Today</span><svg class="ic" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div><div class="hm-ic"><button type="button" class="hm-b" data-qa="coach" aria-label="Ask your coach"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg></button><button type="button" class="hm-b" id="nbBtn" aria-label="Notifications"><svg class="ic" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.500 7.500 2.500 7.500h-17S6 15 6 9M10 20a2.200 2.200 0 0 0 4 0"/></svg><em id="nbN" hidden></em></button></div></div>
+    <div class="wk7" id="wk7"></div>
     <div id="hmDay">
-      <div class="hero5" id="hero5"><div class="dnav">
+      <div class="hero5" id="hero5"><div class="hr-g"><div class="ringwrap" id="ringwrap"><svg class="ring" viewBox="0 0 200 200" aria-hidden="true"><g id="segB"></g><g id="segF"></g></svg><i class="r-go" aria-hidden="true"></i><div class="rc"><b id="pct">0%</b><span id="cnt">0 of 0</span></div></div><div id="lvBox"></div></div></div>
+      <div class="pil" id="hmTiles"></div>
+      <div class="card dayc" id="dayBox"><div class="gtabs" id="grpTabs"></div><div id="list"></div><div id="qList" hidden></div></div>
+      <div class="card ds" id="dsCard" hidden></div><div class="card ds" id="slCard" hidden></div>
+      <div class="card tdcard" id="tdCard" hidden></div>
+      <div class="card evcard" id="evCard" hidden></div>
+      <div class="card hubc" id="setupCard" hidden></div>
+      <div class="card pushc" id="pushCard" hidden><div class="pc-ic"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div><div class="pc-tx"><b>Know when your circle moves</b><span>Get a ping when friends lock in, post or sign a pact. Even with the app closed.</span></div><div class="pc-btns"><button type="button" class="btn acc sm" id="pcOn"><span class="bl">Turn on</span><span class="spin"></span></button><button type="button" class="btn sm ghost" id="pcNo">Not now</button></div></div>
+      <button class="card circc" id="circleCard" type="button"></button>
+    </div>
+    <div hidden><div class="dnav">
       <button type="button" class="dbtn" id="dPrev" aria-label="Previous day"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
       <button type="button" class="chip dlbl" id="dLbl"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><b id="dTxt">Today</b></button>
       <button type="button" class="dbtn" id="dNext" aria-label="Next day"><svg class="ic" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
         <button type="button" class="chip backtoday" id="backToday" aria-label="Back to today" hidden>Today</button>
-        <div class="hr-g"><div class="ringwrap" id="ringwrap"><svg class="ring" viewBox="0 0 200 200" aria-hidden="true"><g id="segB"></g><g id="segF"></g></svg><i class="r-go" aria-hidden="true"></i><div class="rc"><b id="pct">0%</b><span id="cnt">0 of 0</span></div></div><div id="lvBox"></div></div></div>
-      <div class="card ds" id="slCard" hidden></div><div class="card ds" id="dsCard" hidden></div><div class="card evcard" id="evCard" hidden></div><div id="lkLive" hidden></div>
-      <div class="card now" id="nowCard"><span class="dot"></span><div><div class="kicker" id="nowTime">Now</div><b id="nowWhat">…</b><div class="mute small" id="nowNext"></div></div></div>
-      <div id="dayBox"><div class="gtabs" id="grpTabs"></div><div id="list"></div><div id="qList" hidden></div></div>
-      <div class="card tdcard" id="tdCard" hidden></div>
-      <div class="tl6" id="hmTiles"></div>
-      <div id="crewRow" hidden></div>
-      <div class="card hubc" id="setupCard" hidden></div>
-      <div class="card pushc" id="pushCard" hidden><div class="pc-ic"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div><div class="pc-tx"><b>Know when your circle moves</b><span>Get a ping when friends lock in, post or sign a pact. Even with the app closed.</span></div><div class="pc-btns"><button type="button" class="btn acc sm" id="pcOn"><span class="bl">Turn on</span><span class="spin"></span></button><button type="button" class="btn sm ghost" id="pcNo">Not now</button></div></div>
-      <button class="card circc" id="circleCard" type="button"></button>
-    </div>
-    <div id="hmSoc" hidden><div id="socPane"></div></div>
+        <div class="card now" id="nowCard"><div id="nowTime"></div><b id="nowWhat"></b><div id="nowNext"></div></div></div>
     <div id="vault" hidden><div data-vault class="card foodc" id="foodCard">
       <div class="fc-top"><div class="kicker">Food</div><button class="linkbtn" type="button" id="fcOpen">See log ›</button></div>
       <div class="fc-row"><div class="cring"><svg viewBox="0 0 120 120" data-calring><circle class="bg" cx="60" cy="60" r="50"/><circle class="fg" cx="60" cy="60" r="50" pathLength="100"/></svg><div class="cr-t"><b data-calnum>0</b><small data-callbl>cal left</small></div></div><div class="macros" data-macros></div></div>
@@ -1492,6 +1535,14 @@ h1,h2,h3,.hello{letter-spacing:-.03em}h1,h2,h3{font-weight:700}
       <div class="wquick" id="wQuick"></div>
     </div><div data-vault class="card alarm" id="alarmCard"><div><div class="kicker">Wake-up alarm</div><b class="altime" id="alTime">–</b><div class="mute small" id="alBed"></div></div>
       <div class="al-r"><button class="btn acc sm" id="alSet" type="button"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 10v3l2 2M5 4L2 7M19 4l3 3"/></svg>Set alarm</button><button class="btn ghost sm" id="alAI" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/></svg>Ask AI</button></div></div></div>
+  </section>
+
+  <section class="view" id="v-people">
+    <div class="td-h"><h2>People</h2><div class="hm-ic"><button type="button" class="hm-b" data-friends aria-label="Friends"><svg class="ic" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4 3-6 7-6 2 0 3.500.4 4.600 1.200M18 14v6M15 17h6"/></svg></button><button type="button" class="hm-b" id="dmBtn" aria-label="Messages"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><em id="dmN" hidden></em></button></div></div>
+    <div class="fstrip hscroll" id="fStrip" hidden></div>
+    <div id="lkLive" hidden></div>
+    <div class="hseg" id="hmSeg"><button type="button" class="on" data-h="circles">Circles</button><button type="button" data-h="feed">Feed</button><button type="button" data-h="board">Ranks</button></div>
+    <div id="hmSoc"><div id="socPane"></div></div>
   </section>
 
   <section class="view" id="v-plan">
@@ -1523,13 +1574,13 @@ h1,h2,h3,.hello{letter-spacing:-.03em}h1,h2,h3{font-weight:700}
   </section>
 
   <section class="view" id="v-journal">
-    <div class="j-top"><div><div class="kicker" id="jDate"></div><h2>Journal</h2></div></div>
+    <div class="j-top pgb"><button type="button" class="ob-back" data-navb aria-label="Back"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div><h2>Journal</h2><div class="kicker" id="jDate"></div></div></div>
     <div class="seg" id="jSeg" style="--n:3"><i></i><button type="button" data-j="today">Today</button><button type="button" data-j="list">Entries</button><button type="button" data-j="stats">Insights</button></div>
     <div id="jBody"></div>
   </section>
 
   <section class="view" id="v-coach">
-    <div class="co-top"><h2>Coach</h2><div><button type="button" class="chip" id="coHist"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 8v4l3 2"/></svg>Past chats</button><button type="button" class="chip" id="coNew"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New</button></div></div>
+    <div class="co-top pgb"><button type="button" class="ob-back" data-navb aria-label="Back"><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Coach</h2><div><button type="button" class="chip" id="coHist"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 8v4l3 2"/></svg>Past chats</button><button type="button" class="chip" id="coNew"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New</button></div></div>
     <div class="actions2">
       <button class="bigact" type="button" id="goScan"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/></svg><b>Scan a product</b><small>Get a score from a photo</small></button>
       <button class="bigact" type="button" id="goCheck"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/></svg><b>Weekly check-in</b><small>Photo and weight, get feedback</small></button>
@@ -1540,7 +1591,7 @@ h1,h2,h3,.hello{letter-spacing:-.03em}h1,h2,h3{font-weight:700}
 
 
   <section class="view" id="v-progress">
-    <h2>Progress</h2>
+    <div class="you-h"><button class="avatar" id="meBtn" type="button" aria-label="Your profile">?</button><button type="button" class="you-n" data-mep><b id="youN"></b><small>See your profile</small></button><button type="button" class="hm-b" id="youSet" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M18.400 5.600l-1.800 1.800M7.400 16.600l-1.800 1.800"/></svg></button></div>
     <div class="seg" id="pgSeg" style="--n:4"><i></i><button type="button" data-g="over">Overview</button><button type="button" data-g="trend">Trends</button><button type="button" data-g="cal">Calendar</button><button type="button" data-g="body">Body</button></div>
     <div id="pg-over"><div id="pgLv"></div><div id="strkCard"></div><div class="stats" id="stats"></div><div id="pgBd"></div></div>
     <div id="pg-trend" hidden><div class="ptabs hscroll" id="trdM"></div><div class="card"><div class="trd-h"><b id="trdT"></b><div class="rng" id="trdR"></div></div><div id="trdC"></div><p class="trd-s" id="trdS"></p></div><p class="mute small">Drag across the chart to read any day.</p></div>
@@ -1561,15 +1612,15 @@ h1,h2,h3,.hello{letter-spacing:-.03em}h1,h2,h3{font-weight:700}
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetBody"></div></div>
 
 <nav class="tabbar" id="tabbar" aria-label="Sections" hidden><span class="pill" id="pill"></span>
-  <a href="#today" data-v="today"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Home</a>
-  <a href="#plan" data-v="plan"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Plan</a>
-  <a href="#journal" data-v="journal"><svg viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6zM6 3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2M10 8h5M10 12h5"/></svg>Journal</a>
-  <a href="#coach" data-v="coach"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Coach</a>
-  <a href="#progress" data-v="progress"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progress</a>
+  <a href="#today" data-v="today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M8.500 12.300l2.400 2.400 4.700-5"/></svg>Today</a>
+  <a href="#people" data-v="people"><svg viewBox="0 0 24 24"><circle cx="9" cy="8.500" r="3.500"/><path d="M2.500 19.500c0-3.600 2.800-5.500 6.500-5.500s6.500 1.900 6.500 5.500M15.500 5.300a3.500 3.500 0 0 1 0 6.400M18 14.600c2.200.8 3.500 2.500 3.500 4.900"/></svg>People</a>
+  <button type="button" class="tb-go" id="qaBtn" aria-label="Lock in or log something"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><b data-lkleft></b></button>
+  <a href="#plan" data-v="plan"><svg viewBox="0 0 24 24"><rect x="3.500" y="4" width="17" height="6.500" rx="2"/><rect x="3.500" y="13.500" width="17" height="6.500" rx="2"/></svg>Track</a>
+  <a href="#progress" data-v="progress"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.500 20c0-4 3.300-6 7.500-6s7.500 2 7.500 6"/></svg>You</a>
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798692598"></script>
-<script src="app.js?v=1798692598"></script>
+<script src="config.js?v=1798694353"></script>
+<script src="app.js?v=1798694353"></script>
 </body>
 </html>

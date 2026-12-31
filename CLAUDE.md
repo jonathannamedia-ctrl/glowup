@@ -187,3 +187,12 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - `AV()` gives everyone their own color from their username, yours is the accent.
 - `xpTick` redraws the ring and tiles, so anything logged in the background shows right away.
 - `.cnt` is the red count badge. Don't reuse it.
+
+## v7.0 (Dec 30 2026): new layout
+- Bar: Today, People, the big button, Track, You. `VIEWS` = today, people, plan, progress, then journal and coach, which are pages: not in the bar, opened from Track, the big button or the header, back with `[data-navb]` (`BACKV`, `tabOf`). Ids stay `plan` and `progress`.
+- There is no "My day" tab anymore. `hmTab` = circles | feed | board, lives on People. `hmTab("day")` just goes to Today. `go("social")` opens People.
+- `planSeg(x); goTab("plan")` is used all over, so goTab must never reset the open Track page. Only a tap on the bar does.
+- Today order: week (`drawWeek`), day card (turns the accent when the day counts, class `hc`), four that fill (`drawTiles`, water food gym sleep), list, prompts, to-dos, calendar. `#dsCard` hides itself when there's nothing to answer.
+- Big button = `openQA()`. While a lock-in runs it shows the time (body class `lk-live`).
+- Track rows are `hubTiles()`: tap = open, round button = do it (`data-qa`, `data-stepr`, `data-sec`).
+- Styles: the `/* v7` block, last. The look before this is git tag `look-v63`.
