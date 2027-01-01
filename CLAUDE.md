@@ -227,3 +227,8 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - `social_profiles.pins`: up to 3 badge names. Others only see names that match a real badge.
 - Music plays by itself when a post or story is opened (`setMute`, `gu_mute` is remembered). Real songs stay tap to play (his pick, licensing).
 - Stickers: only the maker can pick or send theirs. Whoever got one can still see it (policy `stk_read`).
+
+## v7.5 (Dec 31 2026) restaurants that were missing
+- Eating out has a City field (`eatCity`, remembered on the phone; fills itself only when location is already allowed). The lookup sends it, can open pages it finds (`web_fetch`), and accepts short or misspelled names.
+- `eatNew`: add a place by menu photos (up to 3) or a link. Saved in `eats` for everybody by `eatSave`, under the real name and the typed name, as `name|city`. Never replaces a chain. `mode: "near"` lists places already saved in a city.
+- Self-check: diag with `"eat": "cafe"` (needs the publishable key in both apikey and Authorization headers).
