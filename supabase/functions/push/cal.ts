@@ -50,6 +50,17 @@ export async function routineDue(admin: DB, once: (a: DB, k: string) => Promise<
         sent += await sendTo(admin, [p.id], "routine", { ...note, tag: "rt-" + (go.length === 1 ? go[0].id : "many"), url: APP }); } catch (er) { console.error("routine", String(er)); } } }
   return sent; }
 
+// ---------- to-dos with a time ----------
+// due in the last 10 minutes, on the day it's meant for. One that carried over doesn't buzz again. Before 4 AM belongs to the night before
+export function todoHit(x: { day: string; at: number }, now: { d: string; m: number }) { const t = D(now.d) * 1440 + now.m, at = D(x.day) * 1440 + x.at + (x.at < 240 ? 1440 : 0); return at <= t && at > t - 10; }
+export async function todoDue(admin: DB, once: (a: DB, k: string) => Promise<boolean>, sendTo: DB, APP: string) {
+  const near = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10); let sent = 0;
+  const { data, error } = await admin.from("todos").select("id,user_id,t,day,at").not("at", "is", null).is("done_at", null).gte("day", near(-2)).lte("day", near(1)).limit(2000); if (error) throw error; if (!data?.length) return 0;
+  const { data: subs } = await admin.from("push_subs").select("user_id,tz").in("user_id", [...new Set(data.map((x: DB) => x.user_id))]), tz = new Map<string, string>(); for (const s of subs ?? []) if (!tz.has(s.user_id)) tz.set(s.user_id, s.tz || "America/Los_Angeles");
+  for (const x of data) { try { const z = tz.get(x.user_id); if (!z || !todoHit(x, local(z)) || !await once(admin, `td:${x.id}:${x.day}:${x.at}`)) continue;
+    sent += await sendTo(admin, [x.user_id], "todos", { title: String(x.t).slice(0, 90), body: `It's ${clock(x.at)}. You said you'd do this now.`, tag: "td-" + x.id.slice(0, 20), url: APP + "#todo" }); } catch (er) { console.error("todo", String(er)); } }
+  return sent; }
+
 // ---------- bringing calendars in ----------
 const HOSTS: [RegExp, string][] = [[/^calendar\.google\.com$/, "google"], [/^(p\d+-)?(caldav|calendars|calendarws)\.icloud\.com$/, "apple"], [/^outlook\.(office365|office|live)\.com$/, "outlook"]];
 export function feedUrl(raw: string): { url: string; kind: string } | null {

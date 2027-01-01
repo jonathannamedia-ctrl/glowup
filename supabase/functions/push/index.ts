@@ -8,7 +8,7 @@
 //   cal    -> { do: add|sync|share|unshare } connect Google/Apple/Outlook, or make your own link. GET ?cal=TOKEN is that link (.ics)
 //   test   -> sends a test notification to the caller's own devices
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { calAction, calDue, calFeed, routineDue } from "./cal.ts";
+import { calAction, calDue, calFeed, routineDue, todoDue } from "./cal.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -187,6 +187,32 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
     if (!p || p.created_by !== me || !p.edited_at || !recent(p.edited_at, 15) || !await once(admin, `pedit:${p.id}:${p.edited_at}`)) return 0;
     return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: "The pact changed", body: `${await who()} updated "${short(p.title, 40)}". Read it and sign again.`, tag: "pact-" + p.id, url: APP + "#circle=" + p.circle_id }, me);
   }
+  if (t === "check") { // someone in the circle is checking on them. The database already decided it's allowed
+    const { data: k } = await admin.from("circle_checks").select("id,to_id,note,circle_id,created_at").eq("id", String(b.id ?? "")).eq("from_id", me).maybeSingle();
+    if (!k || !recent(k.created_at, 5) || !await once(admin, "check:" + k.id)) return 0;
+    return sendTo(admin, [k.to_id], "checks", { title: `${await who()} is checking on you`, body: k.note || "You're behind today. What's up?", tag: "check-" + me.slice(0, 20), url: APP + "#check", ref: k.id }, me);
+  }
+  if (t === "check_reply") {
+    const { data: k } = await admin.from("circle_checks").select("id,from_id,reply,replied_at,circle_id").eq("id", String(b.id ?? "")).eq("to_id", me).maybeSingle();
+    if (!k?.reply || !recent(k.replied_at, 5) || !await once(admin, "checkr:" + k.id)) return 0;
+    const say: Record<string, string> = { on: "On it", rough: "Rough day", did: "Already did it" };
+    return sendTo(admin, [k.from_id], "checks", { title: `${await who()}: ${say[k.reply]}`, body: k.reply === "rough" ? "Maybe send them a message." : "They saw your check-in.", tag: "checkr-" + me.slice(0, 20), url: APP + "#circle=" + k.circle_id, ref: k.id }, me);
+  }
+  if (t === "todo_send") {
+    const { data: s } = await admin.from("todo_sends").select("id,to_id,t,created_at").eq("id", String(b.id ?? "")).eq("from_id", me).maybeSingle();
+    if (!s || !recent(s.created_at, 5) || !await once(admin, "ts:" + s.id)) return 0;
+    return sendTo(admin, [s.to_id], "todos", { title: `${await who()} sent you a to-do`, body: short(s.t, 90) + ". Want it on your list?", tag: "ts-" + s.id.slice(0, 20), url: APP + "#todo", ref: s.id }, me);
+  }
+  if (t === "todo_done") {
+    const { data: s } = await admin.from("todo_sends").select("id,from_id,t,done_at").eq("id", String(b.id ?? "")).eq("to_id", me).maybeSingle();
+    if (!s?.done_at || !recent(s.done_at, 15) || !await once(admin, "tsd:" + s.id)) return 0;
+    return sendTo(admin, [s.from_id], "todos", { title: `${await who()} did it`, body: short(s.t, 90), tag: "tsd-" + s.id.slice(0, 20), url: APP + "#todo", ref: s.id }, me);
+  }
+  if (t === "circle_name") {
+    const { data: c } = await admin.from("circles").select("id,name,owner,renamed_at").eq("id", String(b.cid ?? "")).maybeSingle();
+    if (!c || c.owner !== me || !c.renamed_at || !recent(c.renamed_at, 5) || !await once(admin, `cn:${c.id}:${c.renamed_at}`)) return 0;
+    return sendTo(admin, await circleMates(admin, c.id, me), "circle", { title: `Your circle is now ${c.name}`, body: `${await who()} renamed it.`, tag: "circle-" + c.id, url: APP + "#circle=" + c.id }, me);
+  }
   if (t === "pact_sign") {
     const { data: s } = await admin.from("pact_signs").select("pact_id").eq("pact_id", b.pact).eq("user_id", me).maybeSingle();
     const { data: p } = s ? await admin.from("pacts").select("title,circle_id").eq("id", b.pact).maybeSingle() : { data: null };
@@ -204,7 +230,7 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
     if (!isDay(b.d)) return 0;
     const total = await dayTotal(admin, me, b.d); if (!total) return 0;
     const { data: done } = await admin.rpc("day_done", { uid: me, d: b.d });
-    if ((done ?? 0) < pass(total) || !await once(admin, `locked:${me}:${b.d}`)) return 0;
+    if ((done ?? 0) < await dayNeed(admin, me, b.d) || !await once(admin, `locked:${me}:${b.d}`)) return 0;
     const { data: ms } = await admin.from("circle_members").select("circle_id,share").eq("user_id", me);
     const cids = (ms ?? []).filter((m: { share: Record<string, boolean> }) => m.share?.checklist !== false || m.share?.streak !== false).map((m: { circle_id: string }) => m.circle_id);
     let to: string[] = []; for (const c of cids) to = to.concat(await circleMates(admin, c, me));
@@ -271,8 +297,8 @@ const addDays = (d: string, n: number) => { const x = new Date(d + "T12:00:00Z")
 type Mem = { circle_id: string; user_id: string; share: Record<string, boolean> | null; joined_at: string };
 // who the 9 AM alert is about: missed yesterday (under 60%), was in the circle before it, and hasn't gone quiet for 3 days
 async function dayTotal(admin: DB, uid: string, d: string) { const { data, error } = await admin.rpc("day_total", { uid, d }); if (error) throw error; return data ?? 0; } // only the habits set for that weekday
-const pass = (n: number) => Math.max(1, Math.ceil(n * 60 / 100)); // same number as PASS in app.js and day_ok in the database
-export function isMiss(total: number, done: number[], minutes: number) { return minutes >= 540 && minutes < 600 && total > 0 && done[0] < pass(total) && done.some((n) => n > 0); }
+async function dayNeed(admin: DB, uid: string, d: string) { const { data, error } = await admin.rpc("day_need", { uid, d }); if (error) throw error; return data ?? 1; } // 60% of the list, a little less for each finished to-do. Same rule as need() in app.js
+export function isMiss(total: number, done: number[], minutes: number, need: number) { return minutes >= 540 && minutes < 600 && total > 0 && done[0] < need && done.some((n) => n > 0); }
 export function missCircles(ms: Mem[], y: string) { return ms.filter((m) => m.share?.missed !== false && String(m.joined_at).slice(0, 10) < y).map((m) => m.circle_id); }
 async function missed(admin: DB, tz: Map<string, string>, all: Mem[]) {
   let sent = 0;
@@ -281,7 +307,7 @@ async function missed(admin: DB, tz: Map<string, string>, all: Mem[]) {
     const y = addDays(lp.d, -1), cids = missCircles(all.filter((m) => m.user_id === uid), y); if (!cids.length) continue;
     const total = await dayTotal(admin, uid, y); if (!total) continue;
     const done = await Promise.all([y, addDays(y, -1), addDays(y, -2)].map(async (d) => { const { data, error } = await admin.rpc("day_done", { uid, d }); if (error) throw error; return data ?? 0; }));
-    if (!isMiss(total, done, lp.min) || !await once(admin, `missed:${uid}:${y}`)) continue;
+    if (!isMiss(total, done, lp.min, await dayNeed(admin, uid, y)) || !await once(admin, `missed:${uid}:${y}`)) continue;
     const to = all.filter((m) => cids.includes(m.circle_id) && m.user_id !== uid).map((m) => m.user_id);
     sent += await sendTo(admin, to, "missed", { title: `${await nameOf(admin, uid)} missed a day`, body: `${done[0]} of ${total} done yesterday. Go check on them.`, tag: "missed-" + uid, url: APP + "#circle=" + cids[0] }, uid);
   } catch (e) { console.error("missed", String(e)); }
@@ -310,7 +336,7 @@ async function cron(admin: DB) {
     let diff = bed - lp.min; if (diff < -600) diff += 1440;
     if (diff > 120 || diff <= 90) continue;
     const { data: done } = await admin.rpc("day_done", { uid: s.user_id, d: lp.d });
-    if ((done ?? 0) >= pass(total)) continue;
+    if ((done ?? 0) >= await dayNeed(admin, s.user_id, lp.d)) continue;
     if (!await once(admin, `nudge:${s.user_id}:${lp.d}`)) continue;
     const { data: sp } = await admin.from("social_profiles").select("streak,streak_on").eq("id", s.user_id).maybeSingle();
     const y = new Date(lp.d + "T12:00:00Z"); y.setUTCDate(y.getUTCDate() - 1);
@@ -362,7 +388,7 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     if (body.action === "place") { const r = await place(admin, String(body.token ?? ""), String(body.ev ?? ""), !!body.late); return r ? json(r) : json({ error: "Unknown place" }, 404); }
     if (body.action === "vapid") return json({ key: (await getKeys(admin)).pub });
-    if (body.action === "cal_due") { const [a, b] = await Promise.allSettled([calDue(admin, once, sendTo, APP), routineDue(admin, once, sendTo, APP)]); for (const x of [a, b]) if (x.status === "rejected") console.error("due", String(x.reason)); return json({ sent: a.status === "fulfilled" ? a.value : "failed", routine: b.status === "fulfilled" ? b.value : "failed" }); }
+    if (body.action === "cal_due") { const [a, b, c] = await Promise.allSettled([calDue(admin, once, sendTo, APP), routineDue(admin, once, sendTo, APP), todoDue(admin, once, sendTo, APP)]); for (const x of [a, b, c]) if (x.status === "rejected") console.error("due", String(x.reason)); return json({ sent: a.status === "fulfilled" ? a.value : "failed", routine: b.status === "fulfilled" ? b.value : "failed", todos: c.status === "fulfilled" ? c.value : "failed" }); }
     if (body.action === "cron") return json({ sent: await cron(admin) });
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: { user } } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null } };
