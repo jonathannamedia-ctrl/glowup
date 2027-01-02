@@ -359,6 +359,8 @@ body.booting .screen{transform:scale(.965)}
       <button class="linkbtn" id="wlOpen" type="button" hidden>No invite? <b>Get on the waitlist</b></button>
       <div class="nmage"><div class="fl st" style="--d:.12s" id="flName" hidden><input id="liName" autocomplete="given-name" autocapitalize="words" maxlength="30" placeholder=" "><label for="liName">First name</label></div>
       <div class="fl st" style="--d:.13s" id="flAge" hidden><input id="liAge" type="text" inputmode="numeric" autocomplete="off" maxlength="3" placeholder=" "><label for="liAge">Age</label></div></div>
+      <div class="fl st" style="--d:.135s" id="flUser" hidden><input id="liUser" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" placeholder=" " aria-describedby="usNote"><label for="liUser">Username</label></div>
+      <p class="inv-note" id="usNote" role="status" hidden></p>
       <div class="fl st" style="--d:.14s" id="flEmail"><input id="liEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder=" "><label for="liEmail">Email</label></div>
       <div class="fl st" style="--d:.19s" id="flPass"><input id="liPass" type="password" autocomplete="current-password" placeholder=" "><label for="liPass">Password</label>
         <button type="button" class="eye" id="liEye" aria-label="Show password"><svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
@@ -752,7 +754,7 @@ div.seg i{width:calc((100% - 8px) / var(--n,2));transition:transform .5s var(--s
 
 <style>
 /* v2.5 invites + member card */
-.inv-note{margin:-4px 2px 12px;font-size:13px;color:var(--mute);min-height:18px}.inv-note.ok{color:var(--acc)}.inv-note.bad{color:var(--hot)}
+.inv-note{margin:-4px 2px 12px;font-size:13px;color:var(--mute);min-height:18px}.inv-note.ok{color:var(--acc)}.inv-note.bad{color:var(--hot)}.inv-note button{color:var(--acc);font:inherit;font-weight:700;background:none;border:0;padding:8px 4px;margin:-8px 0}
 #liInvite{text-transform:uppercase;letter-spacing:.18em;font-weight:600}
 .mcard{position:relative;overflow:hidden;border-radius:24px;padding:22px;background:#c6f432;color:#121412;display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;box-shadow:0 20px 50px rgba(198,244,50,.18);animation:mcIn .7s var(--spring) both}
 .mcard::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.55) 48%,transparent 60%);transform:translateX(-120%);animation:mcShine 4.5s ease-in-out 1s infinite}

@@ -286,3 +286,13 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - Suspended = `mod_status` 'banned' with an optional `until`. `api_gate` is the PostgREST pre-request check (`pgrst.db_pre_request` on role authenticator): it runs before EVERY table and function call, so keep it tiny and never let it error for normal people. To switch it off in an emergency: `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`
 - `mod_me` stays open for the lock screen. Files: policy `files_out`. ai and push functions check `mod_out` themselves, any NEW function has to do it too. Suspended people get no alerts.
 - Reason column = what they see. Suspended: `mod_status.reason`, editing the cell updates it (`rewhy_`, act `why`). Deleted: `gone` keeps id, a one-way code and the reason for 90 days; the phone knows the code (`gu_me`, `goneKey`) and asks `why_gone`. `api_gate` answers MOD:banned or MOD:gone, the fetch hook in app.js turns that into `lockScreen` or `goneScreen`.
+
+## Usernames (v8.5)
+- Picked at signup (`liUser`, metadata `username`), filled in from the first name. Live check `userWatch` > `user_free`. Rules live in `name_state` (free, taken, bad, kept). `require_invite` refuses a taken one, `name_guard` blocks company names and slurs, the table's unique rule is the last word.
+
+## Founder tools live in the sheet, never in the app (v8.5, Jan 2 2027)
+- Jonathan's rule: no admin or founder tool in the app, not even hidden behind his login. Don't add one back. Every old 'Founder only' function is revoked from app logins. The sheet calls `adm_list`, `adm_do`, `adm_nums` and `admin_act` (service role only).
+- Sheet tabs: Waitlist, Members (Tags, Action, Reason, Notes), Reports (`reports_`, `handled_`), Numbers (`nums_`). `sync` only rewrites a tab when its data changed or the hour did (`fresh_`), Google gives triggers 90 minutes a day.
+- Tags: `member_tags` is the truth, trigger `sp_tags` copies it onto `social_profiles.tags`, `FB(u)` shows the first badge, `FB(u, 1)` all of them.
+- A new report alerts the founder's phone (`newrep`). Blocks file a quiet one.
+- Practice friend (Lab Bot) and the recap preview were removed with the panel.

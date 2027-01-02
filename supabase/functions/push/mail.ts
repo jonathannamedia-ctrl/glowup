@@ -25,7 +25,7 @@ async function sendSms(r: Row, url: string): Promise<Sent> {
 
 const status = (r: Row) => r.in ? "In the app" : !r.code ? "Waiting" : r.sms_at && r.email_at ? "Texted and emailed" : r.sms_at ? "Texted" : r.email_at ? "Emailed" : "Not sent, use the link";
 const out = (l: Row[], app: string) => l.map((r) => ({ id: r.id, at: r.at, name: r.name, email: r.email, phone: r.phone, friends: r.friends, sms: r.sms_ok, status: status(r), note: r.note, link: r.code ? app + "?join=" + r.code : "" }));
-export async function sheet(admin: DB, b: { do?: string; key?: string; setup?: string; ids?: unknown[]; again?: boolean; act?: string; no?: number; email?: string; hours?: number | null; why?: string }, app: string, close: (id: string) => Promise<{ error?: string }>) {
+export async function sheet(admin: DB, b: { do?: string; key?: string; setup?: string; ids?: unknown[]; again?: boolean; act?: string; no?: number; email?: string; hours?: number | null; why?: string; ref?: string }, app: string, close: (id: string) => Promise<{ error?: string }>) {
   const key = String(b.key ?? ""); if (key.length < 40 || key.length > 200) return { error: "This sheet isn't connected." }; const h = await hash(key);
   const must = async (q: Promise<{ data: unknown; error: unknown }>) => { const { data, error } = await q; if (error) throw error; return data; };
   if (b.do === "pair") return await must(admin.rpc("sheet_pair", { setup: await hash(String(b.setup ?? "")), k: h })) ? { ok: true } : { error: "That setup code was used already or ran out. Ask Claude for a new one." };
@@ -33,6 +33,12 @@ export async function sheet(admin: DB, b: { do?: string; key?: string; setup?: s
   const rows = async () => await must(admin.rpc("wl_rows")) as Row[], all = async () => ({ rows: out(await rows(), app), email: mailOn(), sms: smsOn() });
   if (b.do === "list") return await all();
   if (b.do === "members") return { members: await must(admin.rpc("mb_rows")) };
+  // what used to be founder tools in the app. Links to reported pictures work for a day
+  if (b.do === "admin") {
+    const [reports, nums] = await Promise.all([must(admin.rpc("adm_list")), must(admin.rpc("adm_nums"))]) as [{ media: string | null; att: string | null; link?: string }[], unknown];
+    await Promise.all(reports.filter((r) => r.media).slice(0, 40).map(async (r) => { const { data } = await admin.storage.from("social").createSignedUrl(r.media, 86400); r.link = data?.signedUrl; }));
+    return { reports, nums }; }
+  if (b.do === "rep") { const r = await must(admin.rpc("adm_do", { ref: String(b.ref ?? ""), act: String(b.act ?? "") })) as { error?: string }; return r.error ? { error: r.error } : { reports: await must(admin.rpc("adm_list")) }; }
   // suspend, lift or delete one member. The number and the email both have to match
   if (b.do === "act") {
     const email = String(b.email ?? ""), r = await must(admin.rpc("admin_act", { act: String(b.act ?? ""), no: Number(b.no) || 0, mail: email, hours: b.hours == null ? null : Number(b.hours), why: String(b.why ?? "") })) as { error?: string; id?: string };

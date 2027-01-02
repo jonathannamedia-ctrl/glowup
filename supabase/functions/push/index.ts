@@ -296,6 +296,13 @@ async function newMember(admin: DB, id: string) {
   return sendTo(admin, [f.id], "friends", { title: `${n || "Somebody"} just joined`, body: `Member No. ${String(m.member_no).padStart(3, "0")}${by ? ", invited by " + by : ""}.`, tag: "newmem-" + id.slice(0, 20), url: APP + "#social" });
 }
 
+// someone got reported. The sheet has the details, this only says to look
+async function newReport(admin: DB, id: number) {
+  const { data: r } = await admin.from("reports").select("id,created_at,open").eq("id", id).maybeSingle(); if (!r || !r.open || !recent(r.created_at, 15) || !await once(admin, "newrep:" + id)) return 0;
+  const { data: f } = await admin.from("members").select("id").eq("member_no", 1).maybeSingle(); if (!f) return 0;
+  return sendTo(admin, [f.id], "friends", { title: "Somebody got reported", body: "Open the Reports tab in your Google Sheet.", tag: "newrep-" + id });
+}
+
 // arrived at / left a place. Returns the place name, or null for a bad token.
 async function place(admin: DB, token: string, ev: string, late: boolean) {
   if (!/^[a-f0-9]{64}$/.test(token) || (ev !== "arrive" && ev !== "leave")) return null;
@@ -366,31 +373,6 @@ async function cron(admin: DB) {
   return sent;
 }
 
-// ---------- the founder's practice friend. One fixed account that nobody can sign in to, so messages and alerts can be tested alone ----------
-const BOT = "b07b07b0-0000-4000-8000-000000000001";
-const pick = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)];
-export function botLine(t: string) { const s = t.toLowerCase();
-  if (/\b(gym|lift|train|workout|leg|bench|run)\b/.test(s)) return pick(["say less, what time", "leg day? i'm in", "send me the time and i'm there"]);
-  if (/\b(money|project|sale|sold|client|customer)\b/.test(s)) return pick(["log it in projects so it counts", "how many people did you ask today?", "first one's the hardest. keep going"]);
-  if (/\b(tired|sleep|lazy|can't|cant)\b/.test(s)) return pick(["ten minutes. just start", "sleep tonight, but do the small version now"]);
-  if (/\b(hi|hey|yo|sup|hello)\b/.test(s)) return pick(["yo, what's the plan today", "hey. you locked in yet?"]);
-  if (s.includes("?")) return pick(["yeah for sure", "good question, i'm a bot though", "i'd say do it"]);
-  return pick(["bet", "love that", "ok ok i see you", "do it then tell me how it went"]); }
-async function bot(admin: DB, me: string, b: Record<string, string>) {
-  const { data: boss } = await admin.rpc("is_founder", { u: me }); if (!boss) return { error: "Founder only." };
-  const { data: fr } = await admin.from("friendships").select("id,status").or(`and(requester.eq.${me},addressee.eq.${BOT}),and(requester.eq.${BOT},addressee.eq.${me})`).maybeSingle();
-  if (b.do === "off") { await admin.from("messages").delete().or(`and(user_id.eq.${me},to_id.eq.${BOT}),and(user_id.eq.${BOT},to_id.eq.${me})`); await admin.from("posts").delete().eq("user_id", BOT); await admin.from("spots").delete().eq("user_id", BOT); if (fr) await admin.from("friendships").delete().eq("id", fr.id); return { ok: true }; }
-  if (b.do === "on") { if (!fr) { const { error } = await admin.from("friendships").insert({ requester: BOT, addressee: me, status: "accepted" }); if (error) return { error: error.message }; } await admin.from("social_profiles").update({ streak_on: new Date().toISOString().slice(0, 10) }).eq("id", BOT); return { ok: true }; }
-  if (!fr) return { error: "Add the practice friend first." };
-  const say = async (body: string, att?: string) => { const { data, error } = await admin.from("messages").insert({ user_id: BOT, to_id: me, body, ...(att ? { att } : {}) }).select("id").single(); if (error) throw error; await notify(admin, BOT, { type: "dm", id: data.id }); };
-  const sec = Math.max(0, Math.min(20, +b.wait || 0));
-  if (b.do === "say") { later((async () => { await nap(sec * 1000); await say(sec ? "this is the test. if your phone buzzed, it works" : "yo, you locked in today?"); })()); return { ok: true }; }
-  if (b.do === "reply") { later((async () => { await admin.from("messages").update({ read_at: new Date().toISOString() }).eq("user_id", me).eq("to_id", BOT).is("read_at", null); await nap(2200); if (Math.random() < .2) await say("", pick(["wk:lfg", "wk:bet", "wk:locked"])); else await say(botLine(String(b.text ?? ""))); })()); return { ok: true }; }
-  if (b.do === "post") { const { data, error } = await admin.from("posts").insert({ user_id: BOT, caption: "Test post from your practice friend. #lockedin", visibility: "friends" }).select("id").single(); if (error) return { error: error.message }; await notify(admin, BOT, { type: "post", id: data.id }); return { ok: true }; }
-  if (b.do === "like") { const { data: p } = await admin.from("posts").select("id").eq("user_id", me).order("created_at", { ascending: false }).limit(1).maybeSingle(); if (!p) return { error: "Post something first." }; await admin.from("post_likes").delete().eq("post_id", p.id).eq("user_id", BOT); await admin.from("push_log").delete().eq("key", `like:${p.id}:${BOT}`); await admin.from("post_likes").insert({ post_id: p.id, user_id: BOT }); await notify(admin, BOT, { type: "like", post: p.id }); return { ok: true }; }
-  return { error: "Unknown" };
-}
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -406,6 +388,7 @@ Deno.serve(async (req) => {
     if (body.action === "sheet") { const r = await sheet(admin, body, APP, (id: string) => closeAccount(admin, id, "")); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "vapid") return json({ key: (await getKeys(admin)).pub });
     if (body.action === "cal_due") { const [a, b, c] = await Promise.allSettled([calDue(admin, once, sendTo, APP), routineDue(admin, once, sendTo, APP), todoDue(admin, once, sendTo, APP)]); for (const x of [a, b, c]) if (x.status === "rejected") console.error("due", String(x.reason)); return json({ sent: a.status === "fulfilled" ? a.value : "failed", routine: b.status === "fulfilled" ? b.value : "failed", todos: c.status === "fulfilled" ? c.value : "failed" }); }
+    if (body.action === "newrep") return json({ sent: await newReport(admin, Number(body.id) || 0) });
     if (body.action === "newmem") return json({ sent: await newMember(admin, String(body.id ?? "")) });
     if (body.action === "cron") return json({ sent: await cron(admin) });
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -413,7 +396,6 @@ Deno.serve(async (req) => {
     if (!user) return json({ error: "Please sign in again." }, 401);
     if (body.action !== "close_account" && (await admin.rpc("mod_out", { u: user.id })).data) return json({ error: "This account is suspended." }, 403);
     if (body.action === "test") return json({ sent: await sendTo(admin, [user.id], "test", { title: "Notifications are on", body: "This is what they look like. Lock in.", tag: "test" }) });
-    if (body.action === "bot") { const r = await bot(admin, user.id, body); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "cal") { const r = await calAction(admin, user.id, body); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "close_account") { if (body.sure !== "DELETE") return json({ error: "Type DELETE to confirm." }, 400); const r = await closeAccount(admin, user.id, jwt); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "notify") return json({ sent: await notify(admin, user.id, body) });
