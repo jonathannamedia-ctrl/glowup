@@ -243,3 +243,9 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - Journal: `jSel` = the day being looked at, new entries and check-ins go there. Paper pages: `openPg`, ai `journal` mode `page` (`readPage`), always shown for checking before saving, fills empty check-in lines and never replaces. Extra photos are in `journal_entries.photos`. Self-check: diag with `"page": true`.
 - `drawCircle` loads for a while: check `here()` before touching the page.
 - Double tap zoom is off through `*{touch-action:manipulation}` near the end of the styles. Anything that handles its own drag needs its own rule.
+
+## v7.7 (Jan 1 2027) who sticks around, ambassadors
+- SQL is `supabase/v77.sql`. `member_days`: one row per person per day, `did` = logged something, stamped by the server through the trigger `days_did` (only the current day counts, so old dates can't be faked). `seen()` is called once a day by `seenDay`. The trigger must never stop a day from saving.
+- `stuck(u)`: logged on 3 different days and one was 7+ days after joining. 5 of those invited by one person = `ambassadors` row, badge (`social_profiles.amb`, set only by trigger `sp_amb`) and a note. Kept for good. The founder can't earn it.
+- No premium or money is promised anywhere in the app. Don't add that without Jonathan's yes.
+- Founder panel > Stay reads `stay_list`. Day 7 = opened it on day 6, 7 or 8, only people whose day 8 is over, without him and the practice friend.
