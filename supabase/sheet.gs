@@ -1,3 +1,4 @@
+/** @OnlyCurrentDoc */
 // Wakora Lab waitlist. Paste all of this into Extensions > Apps Script, press Save, then Run.
 const SETUP = "__SETUP__";
 const SERVER = "https://zwjfgzvulmthyqhzwsaq.supabase.co/functions/v1/push";
