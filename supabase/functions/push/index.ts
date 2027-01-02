@@ -9,6 +9,7 @@
 //   test   -> sends a test notification to the caller's own devices
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { calAction, calDue, calFeed, routineDue, todoDue } from "./cal.ts";
+import { waitlistMail } from "./mail.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -394,6 +395,7 @@ Deno.serve(async (req) => {
     const { data: { user } } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null } };
     if (!user) return json({ error: "Please sign in again." }, 401);
     if (body.action === "test") return json({ sent: await sendTo(admin, [user.id], "test", { title: "Notifications are on", body: "This is what they look like. Lock in.", tag: "test" }) });
+    if (body.action === "waitlist") { const r = await waitlistMail(admin, user, body, APP); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "bot") { const r = await bot(admin, user.id, body); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "cal") { const r = await calAction(admin, user.id, body); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "close_account") { if (body.sure !== "DELETE") return json({ error: "Type DELETE to confirm." }, 400); const r = await closeAccount(admin, user.id, jwt); return json(r, "error" in r ? 400 : 200); }

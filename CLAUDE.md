@@ -265,3 +265,8 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - Founder tools > Recap preview plays any of them on any day, also with made up numbers (`wrSample`, marked "Sample").
 - No alert goes out when it opens. Ask Jonathan first.
 - Recap sharing: first button opens the phone's share menu with the picture (`navigator.share`). A web app can't open Instagram or TikTok's story screen directly. The App Store version can: Instagram needs a Facebook App ID, TikTok needs Share Kit and a client key.
+
+## Waitlist (v8.1, Jan 2 2027)
+- Founder tools > Waitlist. SQL `supabase/v80.sql`: `wl_list`, `wl_code` (one-time code each, kept in founder_codes), `wl_mark`, `wl_drop`, all founder only. App code starts with `wl`/`WL`.
+- Email: `supabase/functions/push/mail.ts`, action `waitlist` (check, test, send). Needs the secret `RESEND_API_KEY` and wakoralab.com verified at Resend. Without the key the app offers Copy invite instead. Free plan is 100 a day. Nobody gets an email unless Jonathan taps Send.
+- No texting: the waitlist has no phone numbers and no permission to text. It would need both, plus carrier registration.
