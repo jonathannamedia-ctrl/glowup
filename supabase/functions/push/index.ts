@@ -276,9 +276,20 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
   if (t === "joined") {
     const { data: m } = await admin.from("members").select("invited_by,member_no").eq("id", me).maybeSingle();
     if (!m?.invited_by || !await once(admin, "joined:" + me)) return 0;
+    if ((await admin.rpc("is_founder", { u: m.invited_by })).data) return 0; // the founder already got "New member"
     return sendTo(admin, [m.invited_by], "friends", { title: `${await who()} joined with your invite`, body: `Member No. ${String(m.member_no).padStart(3, "0")}. Pull them into a circle.`, url: APP + "#social" }, me);
   }
   return 0;
+}
+
+// somebody made an account: tell the founder, once. Only works for an account made in the last 15 minutes, so calling it by hand does nothing
+async function newMember(admin: DB, id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return 0;
+  const { data: m } = await admin.from("members").select("member_no,invited_by,joined_at").eq("id", id).maybeSingle(); if (!m || !recent(m.joined_at, 15) || !await once(admin, "newmem:" + id)) return 0;
+  const { data: f } = await admin.from("members").select("id").eq("member_no", 1).maybeSingle(); if (!f || f.id === id) return 0;
+  const nm = async (u: string) => { const { data } = await admin.from("social_profiles").select("display_name,username").eq("id", u).maybeSingle(); return data ? data.display_name || data.username : ""; };
+  const n = await nm(id), by = m.invited_by && m.invited_by !== f.id ? await nm(m.invited_by) : "";
+  return sendTo(admin, [f.id], "friends", { title: `${n || "Somebody"} just joined`, body: `Member No. ${String(m.member_no).padStart(3, "0")}${by ? ", invited by " + by : ""}.`, tag: "newmem-" + id.slice(0, 20), url: APP + "#social" });
 }
 
 // arrived at / left a place. Returns the place name, or null for a bad token.
@@ -391,6 +402,7 @@ Deno.serve(async (req) => {
     if (body.action === "sheet") { const r = await sheet(admin, body, APP); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "vapid") return json({ key: (await getKeys(admin)).pub });
     if (body.action === "cal_due") { const [a, b, c] = await Promise.allSettled([calDue(admin, once, sendTo, APP), routineDue(admin, once, sendTo, APP), todoDue(admin, once, sendTo, APP)]); for (const x of [a, b, c]) if (x.status === "rejected") console.error("due", String(x.reason)); return json({ sent: a.status === "fulfilled" ? a.value : "failed", routine: b.status === "fulfilled" ? b.value : "failed", todos: c.status === "fulfilled" ? c.value : "failed" }); }
+    if (body.action === "newmem") return json({ sent: await newMember(admin, String(body.id ?? "")) });
     if (body.action === "cron") return json({ sent: await cron(admin) });
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: { user } } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null } };

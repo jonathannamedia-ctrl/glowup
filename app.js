@@ -199,7 +199,7 @@ async function boot() {
   await next();
   document.body.classList.remove("booting");
 }
-function enter(how) { if (!P || !P.plan) { if (P && P.answers && P.answers.age && P.answers.name) P.plan = BLANK(); else { startOnboarding(P && P.answers, how || 1); return; } }
+function enter(how) { if (!P || !P.plan) { if (P && P.answers && P.answers.age && P.answers.name) P.plan = BLANK(); else { const m = (U && U.user_metadata) || {}; startOnboarding(Object.assign(m.name && +m.age >= 13 ? { name: String(m.name).slice(0, 30), age: String(+m.age) } : {}, P && P.answers), how || 1); return; } }
   if (P.answers && /^A starter plan built on the basics/.test(P.plan.summary || "")) { const hs = P.plan.habits; P.plan = starterPlan(P.answers, P.plan); if (Array.isArray(hs) && hs.length) P.plan.habits = hs; saveProfile(); }
   if (!P.plan.s3) { const w = P.plan.workouts || [], n = cap3(w), ch = JSON.stringify(w) !== JSON.stringify(n); P.plan = Object.assign({}, P.plan, { workouts: n, s3: 1 }); if (ch) saveProfile(); }
   show("appScreen", how); drawAll(); settle(); }
@@ -255,12 +255,12 @@ let invT, INVOK = null;
 /* invite gate: on "create account", only the code shows until it checks out, then email + password slide in */
 let GATEOK = false;
 function gate() { const open = !SIGNUP || GATEOK, was = !$("flEmail").hidden;
-  $("flEmail").hidden = !open; $("flPass").hidden = !open; $("pwMeter").hidden = !SIGNUP || !open;
+  $("flEmail").hidden = !open; $("flPass").hidden = !open; $("flName").hidden = $("flAge").hidden = !open || !SIGNUP; $("pwMeter").hidden = !SIGNUP || !open;
   $("liLbl").textContent = SIGNUP ? (open ? "Create account" : "Continue") : "Sign in";
   if (SIGNUP) { $("authTitle").textContent = open ? "Create your account." : "Got an invite?";
     $("authSub").textContent = open ? "Takes 10 seconds. Then we build your plan." : "Wakora Lab is invite-only. Enter the code from whoever invited you."; }
   $("wlOpen").hidden = open; $("agree").hidden = !open || !SIGNUP;
-  if (open && !was && SIGNUP) { ["flEmail", "flPass"].forEach((f, i) => { const el = $(f); el.classList.remove("reveal"); void el.offsetWidth; el.style.setProperty("--rd", i * 0.08 + "s"); el.classList.add("reveal"); }); } }
+  if (open && !was && SIGNUP) { ["flName", "flAge", "flEmail", "flPass"].forEach((f, i) => { const el = $(f); el.classList.remove("reveal"); void el.offsetWidth; el.style.setProperty("--rd", i * 0.08 + "s"); el.classList.add("reveal"); }); } }
 async function checkInv() { const c = $("liInvite").value.trim().toUpperCase(), n = $("invNote");
   INVOK = null; n.className = "inv-note"; n.hidden = !SIGNUP;
   if (c.length < 4) { n.textContent = "Ask a member for their link."; GATEOK = false; gate(); return; }
@@ -372,19 +372,23 @@ function setMode(up, quiet) { SIGNUP = up;
   $("modeBtn").innerHTML = up ? "Have an account? <b>Sign in</b>" : "Got an invite? <b>Create an account</b>"; gate();
   authErr("");
   if (!quiet) { const a = $("authScreen"); a.classList.remove("stg"); void a.offsetWidth; a.classList.add("stg"); } }
-function authErr(msg, field) { $("liErr").textContent = msg || ""; ["flInvite", "flEmail", "flPass"].forEach(f => $(f).classList.toggle("bad", !!msg && f === field));
+function authErr(msg, field) { $("liErr").textContent = msg || ""; ["flInvite", "flName", "flAge", "flEmail", "flPass"].forEach(f => $(f).classList.toggle("bad", !!msg && f === field));
   if (msg) { haptic("err"); const f = $("loginForm"); f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake"); } }
 function busy(b, on) { b.classList.toggle("busy", on); b.disabled = on; }
 function meter() { const p = $("liPass").value; let s = 0; if (p.length >= 8) s++; if (p.length >= 12) s++; if (/[A-Z]/.test(p) && /[a-z]/.test(p)) s++; if (/\d|[^\w]/.test(p)) s++; $("pwMeter").dataset.s = p ? Math.max(1, s) : 0; }
 $("liInvite").addEventListener("input", () => { clearTimeout(invT); invT = setTimeout(checkInv, 350); if ($("liErr").textContent) authErr(""); });
 $("liPass").addEventListener("input", () => { meter(); if ($("liErr").textContent) authErr(""); });
+["liName", "liAge"].forEach(i => $(i).addEventListener("input", () => { if ($("liErr").textContent) authErr(""); }));
 $("liEmail").addEventListener("input", () => { if ($("liErr").textContent) authErr(""); });
 $("liEye").addEventListener("click", () => { const i = $("liPass"), sh = i.type === "password"; i.type = sh ? "text" : "password"; $("liEye").setAttribute("aria-label", sh ? "Hide password" : "Show password"); $("liEye").style.color = sh ? "var(--acc)" : ""; });
 $("modeBtn").addEventListener("click", () => setMode(!SIGNUP));
 $("authBack").addEventListener("click", () => { document.activeElement && document.activeElement.blur(); showWelcome(-1); });
 $("loginForm").addEventListener("submit", async e => { e.preventDefault(); document.activeElement && document.activeElement.blur();
   if (SIGNUP && !GATEOK) { const b0 = $("liBtn"); if ($("liInvite").value.trim().length < 4) return authErr("Enter your invite code.", "flInvite");
-    busy(b0, true); await checkInv(); busy(b0, false); if (!GATEOK) return authErr("That invite code doesn't work.", "flInvite"); setTimeout(() => $("liEmail").focus(), 350); return; }
+    busy(b0, true); await checkInv(); busy(b0, false); if (!GATEOK) return authErr("That invite code doesn't work.", "flInvite"); setTimeout(() => $("liName").focus(), 350); return; }
+  const nm = $("liName").value.trim(), age = +$("liAge").value.trim();
+  if (SIGNUP) { if (!nm) return authErr("What's your first name?", "flName"); if (!Number.isInteger(age) || age < 1 || age > 110) return authErr("Enter your real age.", "flAge");
+    if (age < 13) store.set("gu_u13", Date.now()); if (Date.now() - store.get("gu_u13", 0) < 864e5) return authErr("Sorry, you can't make an account right now."); }
   const email = $("liEmail").value.trim(), password = $("liPass").value;
   if (!/^\S+@\S+\.\S+$/.test(email)) return authErr("Enter a valid email.", "flEmail");
   if (!password) return authErr("Enter your password.", "flPass");
@@ -393,8 +397,9 @@ $("loginForm").addEventListener("submit", async e => { e.preventDefault(); docum
   if (SIGNUP && code.length < 4) return authErr("You need an invite code to join.", "flInvite");
   const b = $("liBtn"); busy(b, true); haptic();
   if (SIGNUP && INVOK !== code) { await checkInv(); if (INVOK !== code) { busy(b, false); return authErr("That invite code doesn't work.", "flInvite"); } }
-  let { data, error } = SIGNUP ? await sb.auth.signUp({ email, password, options: { data: Object.assign({ invite: code }, PV && PV.circle ? { circle: PV.circle.code } : {}) } }) : await sb.auth.signInWithPassword({ email, password });
+  let { data, error } = SIGNUP ? await sb.auth.signUp({ email, password, options: { data: Object.assign({ invite: code, name: nm, age: String(age) }, PV && PV.circle ? { circle: PV.circle.code } : {}) } }) : await sb.auth.signInWithPassword({ email, password });
   busy(b, false);
+  if (error && SIGNUP && /AGE_13/.test(error.message)) return authErr("Sorry, you can't make an account right now.");
   if (error && SIGNUP && /database error|invite/i.test(error.message)) return authErr("That invite code doesn't work. Ask whoever invited you for their link.", "flInvite");
   if (!error && SIGNUP) { try { localStorage.removeItem("gu_join"); localStorage.setItem("gu_newmem", "1"); } catch (er) {} step("account"); }
   if (error) return authErr(/invalid login/i.test(error.message) ? "Wrong email or password." : /already registered|already exists/i.test(error.message) ? "That email already has an account. Sign in instead." : /rate|seconds/i.test(error.message) ? "Too many tries. Wait a minute and try again." : error.message, /password/i.test(error.message) ? "flPass" : "flEmail");
@@ -430,7 +435,7 @@ const ICONS = {
 };
 const GOALS = ["Build muscle", "Lose fat", "Clear skin", "Fade dark marks", "Fix my sleep", "Fix under-eyes", "Better hair", "Better style", "Whiter teeth", "Better posture", "More confidence"];
 const STEPS = [
-  { ic: "user", sec: "The basics", g: "start", t: "Who are you?", s: "Three quick screens and you're in.", f: [{ k: "name", type: "text", label: "First name", ph: "First name", req: 1 }, { k: "age", type: "number", label: "Age (18 and up)", ph: "Age", req: 1 }] },
+  { ic: "user", sec: "The basics", g: "start", t: "Who are you?", when: a => !(ob.met && a.name && a.age), s: "Three quick screens and you're in.", f: [{ k: "name", type: "text", label: "First name", ph: "First name", req: 1 }, { k: "age", type: "number", label: "Age", ph: "Age", req: 1 }] },
   { ic: "target", sec: "The basics", g: "start", t: "What's the main thing you want?", s: "Just pick one. You can add more later.", f: [{ k: "main", type: "choice", o: ["Build muscle", "Lose fat", "Clear skin", "Fix my sleep", "Make money", "Get my life together"] }] },
   { ic: "clock", sec: "The basics", g: "start", t: "When do you want to wake up?", s: "We'll set lights out 8 hours before. You can change both, or set each day on its own, later.", f: [{ k: "wake", type: "time", req: 1 }] },
   { ic: "target", sec: "Your goals", g: "goals", t: "What do you want to change?", s: "Pick everything that matters to you.", f: [{ k: "goals", type: "multi", o: GOALS, req: 1 }] },
@@ -462,7 +467,7 @@ let ob = { i: 0, a: {} };
 const live = () => STEPS.filter(st => (!st.when || st.when(ob.a)) && (!st.x || ob.full) && (!st.need || ob.full || ob.sec === "body" || ob.need)).filter(st => [].concat(st.g).includes(ob.sec || "start")).map(st => st.f.some(f => typeof f.o === "function") ? Object.assign({}, st, { f: st.f.map(f => typeof f.o === "function" ? Object.assign({}, f, { o: f.o(ob.a) }) : f) }) : st);
 const isAuto = st => st.f.length === 1 && st.f[0].type === "choice";
 const isOpt = st => !st.f.some(f => f.req) && !isAuto(st);
-function startOnboarding(prev, how, sec) { ob = { i: 0, a: Object.assign({}, prev || {}), sec: sec || "start" }; ob.need = !(+ob.a.weight && ob.a.height); ob.full = !!sec && knows(sec); if (!sec && !ob.a.wake) ob.a.wake = "07:00"; show("obScreen", how); drawStep(0); }
+function startOnboarding(prev, how, sec) { ob = { i: 0, a: Object.assign({}, prev || {}), sec: sec || "start" }; ob.met = !sec && !!(ob.a.name && +ob.a.age >= 13); ob.need = !(+ob.a.weight && ob.a.height); ob.full = !!sec && knows(sec); if (!sec && !ob.a.wake) ob.a.wake = "07:00"; show("obScreen", how); drawStep(0); }
 function drawStep(dir) {
   const L = live(), st = L[ob.i], a = ob.a, n = L.length;
   $("obBar").style.width = ((ob.i + 1) / n * 100) + "%";
@@ -508,7 +513,7 @@ $("obStep").addEventListener("click", e => { const b = e.target.closest(".opt");
   if (isAuto(live()[ob.i])) { const at = ob.i; setTimeout(() => { if (ob.i === at && !$("obScreen").hidden) advance(); }, 550); } });
 function advance() { readStep(); const L = live();
   if (missing()) { haptic("err"); toast("Fill this in to continue."); return; }
-  if (live()[ob.i].f.some(f => f.k === "age") && !(+ob.a.age >= 18 && +ob.a.age <= 100)) { haptic("err"); toast(+ob.a.age > 0 && +ob.a.age < 18 ? "Wakora is for ages 18 and up." : "Enter your real age.", 1); return; }
+  if (live()[ob.i].f.some(f => f.k === "age") && !(+ob.a.age >= 13 && +ob.a.age <= 110)) { haptic("err"); toast(+ob.a.age > 0 && +ob.a.age < 13 ? "Sorry, you can't use Wakora Lab yet." : "Enter your real age.", 1); return; }
   if (ob.i < L.length - 1) { ob.i++; drawStep(1); } else finishSec(); }
 $("obNext").addEventListener("click", () => { haptic(); advance(); });
 $("obStep").addEventListener("click", async e => { const b = e.target.closest("#obSleepAI"); if (!b || b.disabled) return; haptic(); readStep(); busy(b, true);
@@ -729,7 +734,7 @@ $("scanBtn").addEventListener("click", () => scan()); $("goScan").addEventListen
 
 /* ---------- check-in ---------- */
 let ciPhoto = null;
-$("goCheck").addEventListener("click", () => { ciPhoto = null; openSheet(`<h3>Weekly check-in</h3><p class="mute small">Front photo at eye level in window light, same spot each week. The photo is private to you.</p>
+$("goCheck").addEventListener("click", () => { if (adultOnly("Photo check-ins are")) return; ciPhoto = null; openSheet(`<h3>Weekly check-in</h3><p class="mute small">Front photo at eye level in window light, same spot each week. The photo is private to you.</p>
   <button class="btn ghost" type="button" id="ciPick">Add a photo (optional)</button><img id="ciPrev" alt="" style="display:none;width:100%;border-radius:16px;margin-top:10px">
   <label class="field"><span>Weight today (lb)</span><input id="ciW" type="number" step="0.1" inputmode="decimal"></label>
   <label class="field"><span>How did the week go? (optional)</span><textarea id="ciN" placeholder="e.g. missed 2 gym days, slept better"></textarea></label>
@@ -1045,7 +1050,7 @@ const SETS = () => { const nm = (P && P.name) || "", ds = Object.keys((P && P.an
   ...(MEM && MEM.no === 1 ? [["boss", "cup", "Founder tools", "Moderation, practice friend, previews", "#ffd166"]] : []), ["acct", "gear", "Account", (U && U.email) || "", "#b9b9b5"]]; };
 const setRow = (id, t, s, x) => `<button class="set-row" type="button" ${id}><span>${t}${s ? `<small>${s}</small>` : ""}</span>${x || chev}</button>`;
 const SETPG = {
-  you: () => `<div class="set-g">${SP ? setRow(`data-prof="${esc(U.id)}"`, "My profile", "Photo, banner, bio, goals, posts") : setRow(`id="spMake"`, "Make my profile", "It's how friends find you")}<label class="set-row"><span>Name<small>What the coach calls you</small></span><input id="stName" value="${esc((P && P.name) || "")}" placeholder="First name" autocomplete="given-name"></label>${setRow(`id="rebuild"`, "About you", "Stats, goals, sleep, training, food, money")}${setRow(`id="stList"`, "Edit my routine", habits().length ? habits().length + " habits" : "Empty")}${setRow(`id="stScan"`, "Scan my skin", "Front and side photos, AI routine")}${setRow(`id="invOpen"`, "Invite people", "Your member card, link and QR code")}</div>`,
+  you: () => `<div class="set-g">${SP ? setRow(`data-prof="${esc(U.id)}"`, "My profile", "Photo, banner, bio, goals, posts") : setRow(`id="spMake"`, "Make my profile", "It's how friends find you")}<label class="set-row"><span>Name<small>What the coach calls you</small></span><input id="stName" value="${esc((P && P.name) || "")}" placeholder="First name" autocomplete="given-name"></label>${setRow(`id="rebuild"`, "About you", "Stats, goals, sleep, training, food, money")}${setRow(`id="stList"`, "Edit my routine", habits().length ? habits().length + " habits" : "Empty")}${isMinor(P && P.answers) ? "" : setRow(`id="stScan"`, "Scan my skin", "Front and side photos, AI routine")}${setRow(`id="invOpen"`, "Invite people", "Your member card, link and QR code")}</div>`,
   sleep: () => { const w = (P.answers || {}).wakes || {}, b = (P.answers || {}).beds || {}; return `<p class="set-lbl">Most days</p><div class="set-g"><label class="set-row"><span>Wake up</span><input type="time" id="stWake" value="${esc(to24(baseWake()))}"></label><label class="set-row"><span>Lights out</span><input type="time" id="stBed" value="${esc(to24(baseBed(), 1))}"></label></div>
     <p class="set-lbl">Different on some days?</p><p class="mute small" style="margin:-4px 0 8px">Tap a day to give it its own times. Your schedule, alarm and evening reminder follow it.</p><div class="wkd7">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" class="${w[d] || b[d] ? "on" : ""}" data-wd7="${d}"><small>${DAYN[d].slice(0, 3)}</small><b>${wakeOn(d) ? fmtT(wakeOn(d)).replace(/:00| (AM|PM)/g, "") + `<i>${/PM/.test(fmtT(wakeOn(d))) ? "PM" : "AM"}</i>` : "–"}</b></button>`).join("")}</div><div id="wd7E"></div>
     <div class="set-g" style="margin-top:14px">${setRow(`id="stAlNow"`, "Set my next alarm", wakeT(nextWakeDay()) ? fmtT(wakeT(nextWakeDay())) + " " + (nextWakeDay() === today ? "today" : "tomorrow") + ", in the Clock app" : "Pick a time first")}${setRow(`id="stAlarm"`, "Set up the alarm Shortcut again")}</div>`; },
@@ -1132,7 +1137,7 @@ let fs = null;
 function fsEl() { let o = $("fs"); if (!o) { o = document.createElement("div"); o.id = "fs"; o.className = "fs"; document.body.appendChild(o); } return o; }
 function fsShow(html, cls) { const o = fsEl(); o.className = "fs on " + (cls || ""); o.innerHTML = `<button class="fs-x" type="button" id="fsX" aria-label="Close"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="fs-body">${html}</div>`; o.scrollTop = 0; document.body.classList.add("fs-open"); }
 function fsClose() { if (fs && fs.stream) fs.stream.getTracks().forEach(t => t.stop()); if (fs) fs.dead = true; fs = null; const o = $("fs"); if (o) { o.classList.add("out"); setTimeout(() => o.remove(), 350); } document.body.classList.remove("fs-open"); }
-function startFaceScan() { haptic(); fs = { shots: [], dead: false };
+function startFaceScan() { if (adultOnly("The face scan is")) return; haptic(); fs = { shots: [], dead: false };
   fsShow(`<div class="fs-intro"><div class="fs-face"><svg viewBox="0 0 120 150"><ellipse cx="60" cy="75" rx="44" ry="58"/><path d="M44 66h0M76 66h0M48 104q12 9 24 0"/></svg><i class="sweep"></i></div>
     <p class="eyebrow">Skin scan</p><h2>3 quick photos. Your routine, fixed.</h2><p class="mute">Front, left side, right side. The AI looks at texture, oil, dark marks and under-eyes, then builds your skincare around what it sees.</p>
     <ul class="fs-tips"><li><b>Face a window</b><span>Soft daylight, no lamp behind you</span></li><li><b>Clean face</b><span>No makeup, glasses off</span></li><li><b>Hold the phone at eye level</b><span>About an arm's length away</span></li></ul>
@@ -1236,7 +1241,8 @@ function drawSkinCard() { const el = $("skinCard"); if (!el) return; const sc = 
 
 /* ---------- v2.4: tailored starter plan (used for new users if the AI is busy, and as the base the checklist reads from) ---------- */
 function inches(h) { const m = String(h || "").match(/(\d)\s*(?:'|ft|’)\s*(\d{1,2})?/); if (m) return +m[1] * 12 + (+m[2] || 0); const cm = String(h || "").match(/(\d{3})\s*cm/); return cm ? +cm[1] / 2.54 : 0; }
-const isMinor = a => { const g = +((a || {}).age); return g > 0 && g < 18; };
+const isMinor = a => { const g = +((a || {}).age); return (g > 0 && g < 18) || !!(SP && SP.minor && P && a === P.answers); };
+const adultOnly = w => { if (!isMinor(P && P.answers)) return false; haptic("err"); toast(w + " for people 18 and up.", 1); return true; };
 function tailorTargets(a) { const t = {}, lb = +a.weight || 0, inch = inches(a.height), age = +a.age || 25, g = a.goals || [], days = a.train_where && a.train_where !== "Not training yet" ? +a.train_days || 3 : 0;
   t.wake = a.alarm || a.wake || "6:30"; t.bed = a.bedtime || a.bed || "10:30"; t.gym_days = days || 3; t.sleep_hours = age < 18 ? 9 : 8;
   t.water_cups = lb ? Math.max(8, Math.min(14, Math.round(lb / 2 / 8))) : 8;
@@ -2833,9 +2839,12 @@ function vaultSheet(id, t, more) { openSheet(`<h3 style="margin-top:0">${t}</h3>
 function hmTab(t, quiet) { if (t === "day") { if (VIEWS[cur] !== "today") goTab("today"); return; } if (VIEWS[cur] === "today" && !SW && curScr === "appScreen" && cur >= 0) { hTab = t; socTab = t; goTab("people"); } else if (hTab !== t && window.scrollY > 0 && VIEWS[cur] === "people") topNow();
   const HT = ["circles", "feed", "board"], i = HT.indexOf(t), was = +($("hmSeg").style.getPropertyValue("--h") || 0), dir_ = Math.sign(i - was); hTab = t; $("hmSeg").style.setProperty("--h", i); document.querySelectorAll("#hmSeg button").forEach((b, j) => b.classList.toggle("on", j === i)); const p = $("hmSoc"); p.style.setProperty("--fx", dir_ * 34 + "px"); p.style.setProperty("--fy", dir_ ? "0px" : "12px"); if (dir_) { p.classList.remove("pane-in"); void p.offsetWidth; p.classList.add("pane-in"); } if (!quiet) socShow(t); modMe(); }
 async function drawSocial() { if (!SP) { $("fStrip").innerHTML = ""; $("fStrip").hidden = true; } else { $("fStrip").hidden = false; signUrls([SP.avatar_path]).then(drawMe0); drawStrip(); } if (VIEWS[cur] === "people") socShow(hTab); }
+/* everybody gets a profile at signup, so the first visit to People says what's there and who can see it */
+function hiOnce() { if (!SP || !U || VIEWS[cur] !== "people" || (MEM && MEM.no === 1) || store.get("gu_hi_" + U.id, 0) || Date.now() - new Date(SP.created_at || 0) > 12096e5 || document.body.classList.contains("sheet-on")) return; store.set("gu_hi_" + U.id, 1); const kid = isMinor(P && P.answers);
+  openSheet(`<div class="hi1"><h3>You're on here as @${esc(SP.username)}</h3><p>${kid ? "Your profile is private. People only see your stuff after you accept them. Jonathan made this app, and he sent you a friend request. Accept it or don't, it's up to you." : `${SP.public ? "Other members can see your profile. You can make it private in Settings." : "Your profile is private. Only friends see your stuff."} You've got one friend already: Jonathan, who made this app. He sees what your friends see. You can remove him from his profile any time.`}</p><p class="mute">Now bring in the people you actually want to lock in with.</p><button class="btn acc big" type="button" id="fAdd">Add friends</button><button class="btn text" type="button" id="spEdit">Add a photo or change my name</button></div>`); }
 function drawMe0() { const b = $("meBtn"), u = SP && SP.avatar_path && urlCache[SP.avatar_path]; if (u) b.innerHTML = `<img src="${esc(u)}" alt="">`; }
 const NOSP = `<div class="card soc-hero"><div class="soc-orbs"><i></i><i></i><i></i></div><h2>Level up together</h2><p class="mute">Make your profile once. Then you can post, message friends, share stories and climb the ranks.</p><button class="btn acc big" type="button" id="spMake">Make my profile</button></div>`;
-function socShow(t) { if (t === "friends") { openFriends(); return; } socTab = t; if (hTab !== t) { hmTab(t, 1); } if (!SP && !(t === "circles" && (openCid || (CIRCS || []).length))) { $("socPane").innerHTML = NOSP; return; } if (t === "circles") drawCircles(); if (t === "feed") drawFeed(); if (t === "board") drawBoard(); }
+function socShow(t) { if (t === "friends") { openFriends(); return; } socTab = t; setTimeout(hiOnce, 700); if (hTab !== t) { hmTab(t, 1); } if (!SP && !(t === "circles" && (openCid || (CIRCS || []).length))) { $("socPane").innerHTML = NOSP; return; } if (t === "circles") drawCircles(); if (t === "feed") drawFeed(); if (t === "board") drawBoard(); }
 function openFriends() { haptic(); if (!SP) { openSheet(NOSP); return; } openSheet(`<h3 style="margin-top:0">Friends</h3><div id="frPane"></div>`, drawFriends, 1); }
 function go(v) { if (v !== "social") { if (VIEWS[cur] !== v) goTab(v); return; } if (socTab !== "friends") hTab = socTab; if (VIEWS[cur] !== "people") goTab("people"); hmTab(hTab); }
 const QA = [["water", "Water", "drop", "#4fc3f7"], ["meal", "Meal", "food", "#ffb054"], ["workout", "Workout", "train", "#ff8a72"], ["todo", "To-do", "routine", "#c6f432"], ["checkin", "Check in", "book", "#b69bff"], ["event", "Event", "cal", "#7fb0ff"], ["money", "Money", "cash", "#a9dc62"], ["scan", "Product", "products", "#74c7ff"], ["post", "Post", "cam", "#ff8db4"], ["story", "Story", "bolt", "#ffd166"], ["spot", "I'm at…", "pin", "#8fd6ae"], ["photo", "Body pic", "photo", "#74dcff"]];
@@ -4030,7 +4039,7 @@ async function bpLoad() { if (!U) return; const { data, error } = await sb.from(
 async function bpSign(l) { const ps = [...new Set(l.map(x => x && x.path).filter(p => p && !bpUrl[p]))]; if (!ps.length) return; try { const { data } = await sb.storage.from("photos").createSignedUrls(ps, 3600 * 6); (data || []).forEach(d => { if (d.signedUrl) bpUrl[d.path] = d.signedUrl; }); } catch (e) {} }
 const bpDays = p => [...new Set(BS.filter(x => !p || x.pose === p).map(x => x.day))].sort(), bpAt = (d, p) => BS.find(x => x.day === d && x.pose === p), bpD = d => kd(d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: d.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" });
 const wtNear = d => { const l = W.filter(w => Math.abs((kd(w.d) - kd(d)) / 864e5) <= 7).sort((a, b) => Math.abs(kd(a.d) - kd(d)) - Math.abs(kd(b.d) - kd(d))); return l[0] ? l[0].v : null; };
-async function drawBody() { const el = $("bpBox"); if (!el) return; if (!BS.length) { el.innerHTML = `<div class="card bp-0"><span class="bp-g">${BPOSE.map(p => `<i>${bpFig(p[0])}</i>`).join("")}</span><b>See it change</b><p class="mute small">The mirror lies because you look every day. Take front, side and back once a week and compare them later. Only you can see these. Not friends, not circles, not us in the app.</p><button type="button" class="btn acc" id="bpGo">${xi("cam")}Take my first set</button></div>`; return; }
+async function drawBody() { const el = $("bpBox"); if (!el) return; const kid = isMinor(P && P.answers); $("goCheck").hidden = kid; if (kid && !BS.length) { el.innerHTML = ""; return; } if (!BS.length) { el.innerHTML = `<div class="card bp-0"><span class="bp-g">${BPOSE.map(p => `<i>${bpFig(p[0])}</i>`).join("")}</span><b>See it change</b><p class="mute small">The mirror lies because you look every day. Take front, side and back once a week and compare them later. Only you can see these. Not friends, not circles, not us in the app.</p><button type="button" class="btn acc" id="bpGo">${xi("cam")}Take my first set</button></div>`; return; }
   const ds = bpDays(), last = ds[ds.length - 1], gap = Math.round((kd(today) - kd(last)) / 864e5); if (!bpDays(bpP).length) bpP = (BPOSE.find(p => bpDays(p[0]).length) || BPOSE[0])[0]; const pd = bpDays(bpP); if (!pd.includes(bpA)) bpA = pd[0]; if (!pd.includes(bpB)) bpB = pd[pd.length - 1];
   await bpSign([bpAt(bpA, bpP), bpAt(bpB, bpP), ...ds.slice(-12).flatMap(d => BPOSE.map(p => bpAt(d, p[0])))]); if (!$("bpBox")) return; const A = bpAt(bpA, bpP), B = bpAt(bpB, bpP), u = x => x && bpUrl[x.path] ? esc(bpUrl[x.path]) : "", wa = wtNear(bpA), wb = wtNear(bpB), n = Math.round((kd(bpB) - kd(bpA)) / 864e5);
   el.innerHTML = `<div class="card bp-c"><div class="bp-h"><div><b>Progress photos</b><small>${gap === 0 ? "Taken today" : gap === 1 ? "Last set yesterday" : "Last set " + gap + " days ago"}${gap >= 7 ? ". Time for a new one" : ""}</small></div><button type="button" class="btn ${gap >= 6 || pd.length < 2 ? "acc" : "ghost"} sm" id="bpGo">${xi("cam")}New set</button></div>
@@ -4562,7 +4571,7 @@ function makeDemo() {
       const members = c.members.map(m => Object.assign({}, m, { checklist: m.me || m.id === "u1" ? [{ t: "Wake by 6:30", ok: true }, { t: "Gym", ok: !!m.gym }, { t: "Skincare AM", ok: true }, { t: "No phone in bed", ok: false }] : null, journal: m.me ? null : m.journal || null, week: [3, 4, 5, 2, 5, 4, m.done], kept: c.pact ? (m.done >= 4 ? 4 : 2) : 0 }));
       return { data: { circle: { id: c.id, name: c.name, code: c.code, owner: user.id, mine: true, renamed: c.ren || null }, pact: c.pact ? Object.assign({}, c.pact, { signed: [...new Set([...(c.pact.signed || []), ...signs, ...(c.pact.re ? [] : ["u1"])])] }) : null, members }, error: null }; }
     return { data: null, error: { message: "unknown rpc" } }; };
-  return { rpc, from: q, auth: { getSession: async () => ({ data: { session: store.get("gu_demo_in", 0) ? { user } : null } }), signInWithPassword: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user }, error: null }; }, signUp: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user, session: { user } }, error: null }; }, signOut: async () => { store.set("gu_demo_in", 0); }, updateUser: async () => ({ error: null }), resetPasswordForEmail: async () => ({ error: null }), onAuthStateChange() {} }, storage: { from: () => ({ upload: async () => ({ error: null }), remove: async () => ({ error: null }), createSignedUrls: async paths => ({ data: paths.map(p => ({ path: p, signedUrl: null })) }) }) }, _db: db, _save: save };
+  return { rpc, from: q, auth: { getSession: async () => ({ data: { session: store.get("gu_demo_in", 0) ? { user } : null } }), signInWithPassword: async () => { await wait(700); store.set("gu_demo_in", 1); return { data: { user }, error: null }; }, signUp: async q => { await wait(700); store.set("gu_demo_in", 1); const m = ((q || {}).options || {}).data || {}; user.user_metadata = m; if (m.name && !db.social_profiles.some(p => p.id === user.id)) { db.social_profiles.push({ id: user.id, username: m.name.toLowerCase().replace(/[^a-z0-9]/g, "") + "7", display_name: m.name, public: +m.age >= 18, minor: +m.age < 18, streak: 0, xp: 0, created_at: new Date().toISOString() }); save(); } return { data: { user, session: { user } }, error: null }; }, signOut: async () => { store.set("gu_demo_in", 0); }, updateUser: async () => ({ error: null }), resetPasswordForEmail: async () => ({ error: null }), onAuthStateChange() {} }, storage: { from: () => ({ upload: async () => ({ error: null }), remove: async () => ({ error: null }), createSignedUrls: async paths => ({ data: paths.map(p => ({ path: p, signedUrl: null })) }) }) }, _db: db, _save: save };
 }
 /* demo: the practice friend answers without a server */
 function demoBot(b) { const db = sb._db, me = "demo-user", note = (kind, title, body, url) => { const n = { id: uuid(), user_id: me, from_id: BOT, kind, title, body, url, created_at: new Date().toISOString(), got_at: null, read_at: null }; db.notes.push(n); sb._save(); nbIn(n); }, say = body => { db.messages.push({ id: uuid(), user_id: BOT, to_id: me, body, created_at: new Date().toISOString(), read_at: null }); note("dm", "Lab Bot", body, "#dm=" + BOT); };

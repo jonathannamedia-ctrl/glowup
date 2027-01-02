@@ -32,6 +32,7 @@ export async function sheet(admin: DB, b: { do?: string; key?: string; setup?: s
   if (!await must(admin.from("sheet_keys").select("h").eq("h", h).eq("kind", "key").maybeSingle())) return { error: "This sheet isn't connected." };
   const rows = async () => await must(admin.rpc("wl_rows")) as Row[], all = async () => ({ rows: out(await rows(), app), email: mailOn(), sms: smsOn() });
   if (b.do === "list") return await all();
+  if (b.do === "members") return { members: await must(admin.rpc("mb_rows")) };
   const ids = (Array.isArray(b.ids) ? b.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 50); if (!ids.length) return { error: "Pick someone first." };
   if (b.do === "remove") { await must(admin.rpc("wl_drop", { ids })); return await all(); }
   if (b.do !== "invite") return { error: "Unknown action." };

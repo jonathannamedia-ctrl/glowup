@@ -41,8 +41,21 @@ function fill_(d) {
   sh.getRange(n + 2, 1, add.length, sh.getLastColumn()).setValues(add.map(x => { const o = row_(x), a = Array(sh.getLastColumn()).fill(""); Object.keys(o).forEach(c => a[m[c] - 1] = o[c]); a[m["ID"] - 1] = x.id; a[m["Let in"] - 1] = x.status !== "Waiting"; return a; }));
   sh.getRange(n + 2, m["Let in"], add.length, 1).insertCheckboxes(); sh.getRange(n + 2, m["Signed up"], add.length, 1).setNumberFormat("mmm d, h:mm am/pm");
 }
+// the Members tab: everybody who made an account. It's rewritten every time, only the Notes column is yours
+const MCOLS = ["No.", "Name", "Username", "Email", "Joined", "Invited by", "Last opened", "Days used", "This week", "Streak", "Status", "Notes"];
+function day_(s) { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s || ""); return m ? new Date(+m[1], m[2] - 1, +m[3]) : ""; }
+function members_(l) {
+  const ss = SpreadsheetApp.getActive(), W = MCOLS.length; let sh = ss.getSheetByName("Members");
+  if (!sh) { sh = ss.insertSheet("Members", 1); sh.setFrozenRows(1); sh.getRange(1, 1, 1, W).setValues([MCOLS]).setFontWeight("bold").setBackground("#121412").setFontColor("#c6f432").setVerticalAlignment("middle"); sh.setRowHeight(1, 34); [50, 150, 130, 230, 140, 130, 110, 90, 90, 70, 190, 260].forEach((w, i) => sh.setColumnWidth(i + 1, w)); ss.setActiveSheet(sheet_()); }
+  const n = Math.max(0, sh.getLastRow() - 1), notes = {}; if (n) sh.getRange(2, 1, n, W).getValues().forEach(r => { if (r[0] !== "" && r[W - 1] !== "") notes[r[0]] = r[W - 1]; });
+  const say = x => !x.setup ? "Never finished setup" : !x.days ? "Hasn't used it yet" : x.week >= 3 ? "Using it" : x.week ? "Here sometimes" : "Went quiet";
+  const v = l.map(x => [x.no, safe_(x.name), x.username ? "@" + x.username : "", safe_(x.email), new Date(x.at), safe_(x.by || (x.no === 1 ? "" : "Code")), day_(x.seen), x.days, x.week, x.streak || 0, say(x), safe_(notes[x.no])].map((c, i) => i === 2 ? safe_(c) : c));
+  if (sh.getMaxRows() < v.length + 1) sh.insertRowsAfter(sh.getMaxRows(), v.length + 1 - sh.getMaxRows());
+  if (v.length) { sh.getRange(2, 1, v.length, W).setValues(v); sh.getRange(2, 5, v.length, 1).setNumberFormat("mmm d, h:mm am/pm"); sh.getRange(2, 7, v.length, 1).setNumberFormat("mmm d"); }
+  if (n > v.length) sh.getRange(v.length + 2, 1, n - v.length, W).clearContent();
+}
 function locked_(f) { const l = LockService.getScriptLock(); l.waitLock(60000); try { return f(); } finally { l.releaseLock(); } }
-function sync() { locked_(() => fill_(call_({ do: "list" }))); }
+function sync() { locked_(() => { fill_(call_({ do: "list" })); members_(call_({ do: "members" }).members); }); }
 // ticking "Let in" sends the invite
 function ticked(e) {
   const sh = e.range.getSheet(); if (sh.getName() !== "Waitlist") return; const m = cols_(sh), r0 = Math.max(2, e.range.getRow()), r1 = e.range.getLastRow();

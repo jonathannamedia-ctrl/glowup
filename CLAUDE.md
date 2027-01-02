@@ -271,3 +271,12 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - Server: push function, action `sheet` in `supabase/functions/push/mail.ts` (pair, list, invite, remove). The sheet makes its own key at setup, the database keeps only a hash (`sheet_keys`). A new setup code: insert its sha256 with kind 'setup' and an `until`. SQL is `supabase/v81.sql`.
 - Signups give name, email, phone and a separate yes to texts (`sms_ok_at`). Never text anyone without it, and never outside +1. Sends are marked before they go out so nothing goes twice.
 - Secrets he adds himself in Supabase: RESEND_API_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM. Until then the sheet gives him links to send by hand.
+
+## Signup, ages, members list, security (v8.3, Jan 2 2027)
+- 13 and up. Name and age are on the signup form and travel in the signup metadata. `require_invite` refuses under 13, `on_member_join` stores `members.adult_on` (the day they count as 18) and calls `make_profile`, so everybody has a `social_profiles` row from the first second. Old app copies get it through the trigger `profile_first`.
+- `is_minor(u)` is the one rule for under 18 and uses `adult_on`, so changing the age in the app unlocks nothing. Under 18: private profile, no DMs, live location, SOS, public posts, progress photos, face scan, photo check-in or calorie numbers, and only an exact username finds them. Places stay 16+ (`is_under13` checks under 16). Any NEW feature with strangers, location, bodies, money or messages needs this check on the server. In the app use `isMinor` / `adultOnly`.
+- The AI gets a line "THIS PERSON IS UNDER 18" from the server. Anthropic asks apps with minors for age checks, moderation, telling people it's AI and following COPPA: don't remove those.
+- App Store version in California: has to ask iOS for the age range (Digital Age Assurance Act) and trust it over what the person typed.
+- AI limits: `ai_take` hands out a ticket per call under one lock, `ai_holds` counts as spent until the real cost is in, `ai_back` refunds. Never go back to read-then-write.
+- `sp_honest` caps streak and XP by days the server really saw. `photos` bucket: pictures only, 10 MB.
+- Everybody who signed up: the Members tab in the Google Sheet (`mb_rows`, sheet action `members`, `members_` in sheet.gs). Never add age, journal, weight, food or money there. New account = alert to the founder (`newmem` in push, called by the database).

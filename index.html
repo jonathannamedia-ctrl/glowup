@@ -153,6 +153,8 @@ body:has(#v-coach.on) .toast{bottom:calc(env(safe-area-inset-bottom) + 160px)}
 .fresh #hero5,.fresh #dayBox,.fresh #nowCard{display:none!important}
 .task.done .tt small{display:none}.task.done{min-height:48px;padding:11px 14px}.fresh #setupCard{margin-top:0}.fresh #hmDay{display:flex;flex-direction:column}.fresh #setupCard{order:-1}
 .hz-tr i{z-index:1}.hz-hero p{padding-right:76px}.hz-hero .hz-co i:nth-child(3){top:112px;right:26px}
+/* v8.3 name and age share a line at signup */
+.nmage{display:grid;grid-template-columns:1fr 96px;gap:10px}.nmage:not(:has(.fl:not([hidden]))){display:none}
 </style>
 </head>
 <body>
@@ -355,13 +357,15 @@ body.booting .screen{transform:scale(.965)}
       <div class="fl st" style="--d:.12s" id="flInvite" hidden><input id="liInvite" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="12" placeholder=" "><label for="liInvite">Invite code</label><button type="button" class="paste" id="invPaste">Paste</button></div>
       <p class="inv-note" id="invNote" hidden></p>
       <button class="linkbtn" id="wlOpen" type="button" hidden>No invite? <b>Get on the waitlist</b></button>
+      <div class="nmage"><div class="fl st" style="--d:.12s" id="flName" hidden><input id="liName" autocomplete="given-name" autocapitalize="words" maxlength="30" placeholder=" "><label for="liName">First name</label></div>
+      <div class="fl st" style="--d:.13s" id="flAge" hidden><input id="liAge" type="text" inputmode="numeric" autocomplete="off" maxlength="3" placeholder=" "><label for="liAge">Age</label></div></div>
       <div class="fl st" style="--d:.14s" id="flEmail"><input id="liEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder=" "><label for="liEmail">Email</label></div>
       <div class="fl st" style="--d:.19s" id="flPass"><input id="liPass" type="password" autocomplete="current-password" placeholder=" "><label for="liPass">Password</label>
         <button type="button" class="eye" id="liEye" aria-label="Show password"><svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
       <div class="pwm" id="pwMeter" data-s="0" hidden><i></i><i></i><i></i><i></i></div>
       <p class="ferr" id="liErr" role="alert"></p>
       <button class="btn acc big st" style="--d:.24s" id="liBtn" type="submit"><span class="bl" id="liLbl">Sign in</span><span class="spin"></span></button>
-      <p class="mute small agree" id="agree" hidden>By creating an account you're 18 or older and agree to the <a href="https://wakoralab.com/terms" target="_blank" rel="noopener">terms</a> and <a href="site/privacy.html" target="_blank" rel="noopener">privacy policy</a>.</p>
+      <p class="mute small agree" id="agree" hidden>Other members can see your first name. You can go private any time. By creating an account you agree to the <a href="https://wakoralab.com/terms" target="_blank" rel="noopener">terms</a> and <a href="site/privacy.html" target="_blank" rel="noopener">privacy policy</a>. Under 18? Check with a parent first.</p>
     </form>
     <div class="auth-links st" style="--d:.29s"><button class="linkbtn" id="forgotBtn" type="button">Forgot password?</button></div>
     <button class="linkbtn swap st" style="--d:.33s" id="modeBtn" type="button">Got an invite? <b>Create an account</b></button>
