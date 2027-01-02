@@ -180,12 +180,12 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
   if (t === "pact_start") {
     const { data: p } = await admin.from("pacts").select("id,title,ends,created_by,circle_id").eq("circle_id", b.cid).eq("ended", false).order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (!p || p.created_by !== me || !await once(admin, "pact:" + p.id)) return 0;
-    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: "New pact: " + short(p.title, 40), body: `${await who()} started it. Open it and sign.`, tag: "pact-" + p.id, url: APP + "#circle=" + p.circle_id }, me);
+    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: "New contract: " + short(p.title, 40), body: `${await who()} started it. Open it and sign.`, tag: "pact-" + p.id, url: APP + "#circle=" + p.circle_id }, me);
   }
   if (t === "pact_edit") {
     const { data: p } = await admin.from("pacts").select("id,title,created_by,circle_id,edited_at").eq("id", b.pact).eq("ended", false).maybeSingle();
     if (!p || p.created_by !== me || !p.edited_at || !recent(p.edited_at, 15) || !await once(admin, `pedit:${p.id}:${p.edited_at}`)) return 0;
-    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: "The pact changed", body: `${await who()} updated "${short(p.title, 40)}". Read it and sign again.`, tag: "pact-" + p.id, url: APP + "#circle=" + p.circle_id }, me);
+    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: "The contract changed", body: `${await who()} updated "${short(p.title, 40)}". Read it and sign again.`, tag: "pact-" + p.id, url: APP + "#circle=" + p.circle_id }, me);
   }
   if (t === "check") { // someone in the circle is checking on them. The database already decided it's allowed
     const { data: k } = await admin.from("circle_checks").select("id,to_id,note,circle_id,created_at").eq("id", String(b.id ?? "")).eq("from_id", me).maybeSingle();
@@ -217,7 +217,7 @@ async function notify(admin: DB, me: string, b: Record<string, string>) {
     const { data: s } = await admin.from("pact_signs").select("pact_id").eq("pact_id", b.pact).eq("user_id", me).maybeSingle();
     const { data: p } = s ? await admin.from("pacts").select("title,circle_id").eq("id", b.pact).maybeSingle() : { data: null };
     if (!p || !await once(admin, `sign:${b.pact}:${me}`)) return 0;
-    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: short(p.title, 40), body: `${await who()} signed the pact.`, tag: "pact-" + b.pact, url: APP + "#circle=" + p.circle_id }, me);
+    return sendTo(admin, await circleMates(admin, p.circle_id, me), "circle", { title: short(p.title, 40), body: `${await who()} signed the contract.`, tag: "pact-" + b.pact, url: APP + "#circle=" + p.circle_id }, me);
   }
   if (t === "lock") { // someone started a lock-in timer
     const { data: l } = await admin.from("locks").select("id,what,mins,ends_at,quiet,done").eq("id", b.id).eq("user_id", me).maybeSingle();

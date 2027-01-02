@@ -112,7 +112,7 @@ create or replace function public.clean_rules(r jsonb) returns jsonb language sq
 drop function if exists public.start_pact(uuid, text, jsonb, int);
 create or replace function public.start_pact(cid uuid, t text, r jsonb, days int, miss int default -1) returns json language plpgsql security definer set search_path = public as $$
 declare pid uuid; d0 date := public.uday(auth.uid()); begin
-  if not exists (select 1 from public.circles where id = cid and owner = auth.uid()) then raise exception 'Only the circle owner can start a pact.'; end if;
+  if not exists (select 1 from public.circles where id = cid and owner = auth.uid()) then raise exception 'Only the circle owner can start a contract.'; end if;
   update public.pacts set ended = true where circle_id = cid and not ended;
   insert into public.pacts (circle_id, title, rules, starts, ends, created_by, misses)
   values (cid, trim(t), public.clean_rules(r), d0, d0 + greatest(1, least(days, 365)) - 1, auth.uid(), greatest(-1, least(3, coalesce(miss, -1)))) returning id into pid;
@@ -121,7 +121,7 @@ drop function if exists public.edit_pact(uuid, text, jsonb, int);
 create or replace function public.edit_pact(pid uuid, t text, r jsonb, days int, miss int default -1) returns json language plpgsql security definer set search_path = public as $$
 declare p record; e date; nr jsonb := public.clean_rules(r); begin
   select pa.* into p from public.pacts pa join public.circles c on c.id = pa.circle_id where pa.id = pid and c.owner = auth.uid() and not pa.ended;
-  if not found then raise exception 'Only the circle owner can change the pact.'; end if;
+  if not found then raise exception 'Only the circle owner can change the contract.'; end if;
   e := p.starts + greatest(1, least(days, 365)) - 1;
   if e < public.uday(auth.uid()) then raise exception 'That length has already passed. Make it longer.'; end if;
   -- rule ids are their place in the list, so new rules start with a clean record

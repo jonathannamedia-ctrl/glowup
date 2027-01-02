@@ -253,3 +253,7 @@ Spacing lives in one override block at the very end of the styles in index.html 
 ## Founder only (v7.8)
 - Anything for running the app (Founder tools, moderation, costs, funnel, Stay, practice friend) is only for member No. 1. Every database function for it starts with `is_founder(auth.uid())` and raises, its tables have no grants, and the app only draws it when `MEM.no === 1`. Any new admin thing needs all three.
 - The AI self-check (`diag`) needs `"k"`: `select k from diag_key` in the SQL editor. Never print it or put it in the app or repo.
+
+## "Contract", not "pact" (v7.9, Jan 1 2027)
+- People see the word "contract" everywhere (app, alerts, website). Code, tables, functions and CSS keep `pact`. Never show "pact" to anyone. First mention on a screen for new people: "a contract with your friends". Don't use the word near money or signup.
+- His one line for the app: "Wakora is where you and your friends lock in together."
