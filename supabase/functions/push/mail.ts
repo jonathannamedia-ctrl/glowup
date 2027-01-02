@@ -37,7 +37,9 @@ export async function sheet(admin: DB, b: { do?: string; key?: string; setup?: s
   if (b.do === "act") {
     const email = String(b.email ?? ""), r = await must(admin.rpc("admin_act", { act: String(b.act ?? ""), no: Number(b.no) || 0, mail: email, hours: b.hours == null ? null : Number(b.hours), why: String(b.why ?? "") })) as { error?: string; id?: string };
     if (r.error) return { error: r.error };
-    if (b.act === "delete") { const c = await close(r.id!); if (c.error) return { error: c.error }; await must(admin.from("waitlist").delete().ilike("email", email.trim().replace(/[\\%_]/g, "\\$&"))); }
+    if (b.act === "delete") { const c = await close(r.id!); if (c.error) return { error: c.error };
+      const { error: ge } = await admin.rpc("gone_add", { u: r.id, mail: email, why: String(b.why ?? "") }); if (ge) console.error("gone", ge.message); // so their phone can say why
+      await must(admin.from("waitlist").delete().ilike("email", email.trim().replace(/[\\%_]/g, "\\$&"))); }
     return { members: await must(admin.rpc("mb_rows")), rows: out(await rows(), app) }; }
   const ids = (Array.isArray(b.ids) ? b.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 50); if (!ids.length) return { error: "Pick someone first." };
   if (b.do === "remove") { await must(admin.rpc("wl_drop", { ids })); return await all(); }

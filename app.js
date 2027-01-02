@@ -42,7 +42,7 @@ addEventListener("load", () => { try { if (sessionStorage.getItem("gu_upd")) { s
 
 /* every request goes through here first, so a dead connection is noticed (see netCheck) */
 const rawFetch = window.fetch.bind(window);
-window.fetch = (...a) => rawFetch(...a).then(r => { if (r.status === 403 && !$("modLock")) r.clone().text().then(t => { if (/MOD:banned|account is suspended/.test(t)) modMe(); }).catch(() => {}); return r; }).catch(e => { if (!(e && e.name === "AbortError")) setTimeout(netCheck, 0); throw e; });
+window.fetch = (...a) => rawFetch(...a).then(r => { if (r.status === 403 && !$("modLock")) r.clone().text().then(t => { if (/MOD:gone/.test(t)) goneAsk(); else if (/MOD:banned|account is suspended/.test(t)) modMe(); }).catch(() => {}); return r; }).catch(e => { if (!(e && e.name === "AbortError")) setTimeout(netCheck, 0); throw e; });
 
 /* ---------- supabase (or demo) ---------- */
 const AUTHTYPE = (TH && TT) || (location.hash.match(/type=(invite|recovery|signup)/) || [])[1] || null;
@@ -192,7 +192,7 @@ async function boot() {
     if (!session && !DEMO) { const a = store.get("gu_auth", null); if (a && a.user && !await netPing()) { U = a.user; if (store.get(cacheKey(), null)) session = a; else U = null; netDown(); } } // opened with no signal: still signed in, just show what this phone has
     if (location.hash.includes("access_token") || location.hash.includes("error")) history.replaceState(null, "", location.pathname + location.search);
     if (session && (AUTHTYPE === "invite" || AUTHTYPE === "recovery")) { U = session.user; next = () => showSetPass(); }
-    else if (!session) next = () => showWelcome();
+    else if (!session) next = () => { showWelcome(); goneAsk(); };
     else { U = session.user; await loadAll(); next = async () => { document.body.classList.remove("booting"); await lkGate(); enter(); }; }
   } catch (e) { next = () => { showWelcome(); toast("Couldn't reach the server. Check your connection.", 1); }; }
   await splashDone;
@@ -204,7 +204,7 @@ function enter(how) { if (!P || !P.plan) { if (P && P.answers && P.answers.age &
   if (!P.plan.s3) { const w = P.plan.workouts || [], n = cap3(w), ch = JSON.stringify(w) !== JSON.stringify(n); P.plan = Object.assign({}, P.plan, { workouts: n, s3: 1 }); if (ch) saveProfile(); }
   show("appScreen", how); drawAll(); settle(); }
 let settled = null;
-function settle() { if (settled === U.id) return; settled = U.id; setTimeout(lkAsk, 9000); setTimeout(() => { if (!DEMO) swReady(); MYP = []; CHK = []; loadCircles(); pactLoad(); chkLoad(); pendingCircle(); if (!MEM) loadMembership(); seenDay(); pushBoot(); Promise.all([loadPlaces(), lvLoad().catch(() => {})]).then(() => { geoWatch(); if (lvSend()) lvNow(1).catch(() => {}); }); loadPrefs(); nbBoot(); mnLoad(); bpLoad(); calLoad(); rcLoad(); }, 900); }
+function settle() { if (settled === U.id) return; settled = U.id; goneKey(); setTimeout(lkAsk, 9000); setTimeout(() => { if (!DEMO) swReady(); MYP = []; CHK = []; loadCircles(); pactLoad(); chkLoad(); pendingCircle(); if (!MEM) loadMembership(); seenDay(); pushBoot(); Promise.all([loadPlaces(), lvLoad().catch(() => {})]).then(() => { geoWatch(); if (lvSend()) lvNow(1).catch(() => {}); }); loadPrefs(); nbBoot(); mnLoad(); bpLoad(); calLoad(); rcLoad(); }, 900); }
 
 /* ---------- welcome ---------- */
 let carT = null, carI = 0, carHeld = false;
@@ -402,6 +402,7 @@ $("loginForm").addEventListener("submit", async e => { e.preventDefault(); docum
   if (error && SIGNUP && /AGE_13/.test(error.message)) return authErr("Sorry, you can't make an account right now.");
   if (error && SIGNUP && /database error|invite/i.test(error.message)) return authErr("That invite code doesn't work. Ask whoever invited you for their link.", "flInvite");
   if (!error && SIGNUP) { try { localStorage.removeItem("gu_join"); localStorage.setItem("gu_newmem", "1"); } catch (er) {} step("account"); }
+  if (error && !SIGNUP && await goneAsk()) return;
   if (error) return authErr(/invalid login/i.test(error.message) ? "Wrong email or password." : /already registered|already exists/i.test(error.message) ? "That email already has an account. Sign in instead." : /rate|seconds/i.test(error.message) ? "Too many tries. Wait a minute and try again." : error.message, /password/i.test(error.message) ? "flPass" : "flEmail");
   if (SIGNUP && !data.session) { toast("Check your email to confirm your account, then sign in."); setMode(false); return; }
   haptic("ok");
@@ -417,7 +418,7 @@ $("setForm").addEventListener("submit", async e => { e.preventDefault(); const p
   const b = $("spBtn"); busy(b, true); const { error } = await sb.auth.updateUser({ password: pw }); busy(b, false);
   if (error) { $("spErr").textContent = error.message; haptic("err"); return; }
   haptic("ok"); $("spPass").value = ""; toast("Password saved."); try { await loadAll(); } catch (err) {} enter(1); });
-if (!DEMO) sb.auth.onAuthStateChange((ev, s) => { if (ev === "PASSWORD_RECOVERY") { U = s && s.user; showSetPass(); } if (ev === "SIGNED_OUT") { U = null; showWelcome("up"); } });
+if (!DEMO) sb.auth.onAuthStateChange((ev, s) => { if (ev === "PASSWORD_RECOVERY") { U = s && s.user; showSetPass(); } if (ev === "SIGNED_OUT") { U = null; showWelcome("up"); setTimeout(goneAsk, 0); } });
 
 /* ---------- onboarding ---------- */
 const ICONS = {
@@ -2415,6 +2416,12 @@ async function modMe() { try { const { data, error } = await sb.rpc("mod_me"); i
 function drawModBar() { let b = $("modBar"); const st = MOD && MOD.status; if (st === "banned") { lockScreen(); return; } const l = $("modLock"); if (l) l.remove(); if (!st || st === "ok") { if (b) b.remove(); return; } if (!b) { b = document.createElement("div"); b.id = "modBar"; b.className = "card modbar"; $("v-social").insertBefore(b, $("v-social").firstChild); }
   b.innerHTML = `<div class="mod-ic" style="width:46px;height:46px;border-radius:15px;margin:0;flex:none">${SHIELD}</div><div><b>${st === "timeout" ? "You're in a timeout" : "You're suspended from social"}</b><small>${st === "timeout" ? "You can still look around, check in and log." : "Your plan, food and journal still work."} ${MOD.until ? "Back " + esc(untilT(MOD.until)) + "." : "It stays that way until we review it."}</small></div>`; }
 function lockScreen() { if ($("modLock")) return; const d = document.createElement("div"); d.id = "modLock"; d.innerHTML = `<div><div class="mod-ic">${SHIELD}</div><h2>Your account is suspended</h2>${MOD.until ? `<p><b>You're back ${esc(new Date(MOD.until).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}.</b></p>` : ""}${MOD.reason ? `<p>${esc(MOD.reason)}</p>` : ""}<p>Nothing was deleted. Think it's a mistake, or want your account gone? Email hello@wakoralab.com.</p><button class="btn acc" type="button" id="mlTry">Check again</button><button class="btn ghost" style="margin-top:10px" type="button" id="mlOut">Sign out</button></div>`; document.body.appendChild(d); $("mlTry").onclick = async e => { e.target.disabled = true; const m = await modMe(); if (m && m.status !== "banned") location.reload(); else if ($("mlTry")) { e.target.disabled = false; toast("Still suspended."); } }; $("mlOut").onclick = async () => { d.remove(); await sb.auth.signOut(); location.reload(); }; }
+/* deleted by the founder: this phone keeps a one-way code, so it can still say why after the login is gone */
+async function goneKey(u = U) { if (DEMO || !u || !u.id || !u.email || !crypto.subtle) return store.get("gu_me", null); const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(u.id + ":" + u.email.toLowerCase())), k = [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, "0")).join(""); store.set("gu_me", k); return k; }
+let gnT = null;
+function goneAsk() { return gnT = gnT || (async () => { try { const k = await goneKey(); if (!k) return false; const { data } = await sb.rpc("why_gone", { code: k }); if (!data || !data.gone) return false; goneScreen(data.why); return true; } catch (e) { return false; } finally { gnT = null; } })(); }
+function goneScreen(why) { if ($("goneLock")) return; const l = $("modLock"); if (l) l.remove(); const d = document.createElement("div"); d.id = "goneLock"; d.className = "fulllock"; d.innerHTML = `<div><div class="mod-ic">${SHIELD}</div><h2>Your account was deleted</h2>${why ? `<p>${esc(why)}</p>` : ""}<p>Everything you saved is gone and can't be brought back. Questions? Email hello@wakoralab.com.</p><button class="btn ghost" type="button" id="gnOk">Okay</button></div>`; document.body.appendChild(d);
+  $("gnOk").onclick = async () => { await leaveApp(1).catch(() => {}); try { ["gu_me", "gu_auth"].forEach(k => localStorage.removeItem(k)); } catch (e) {} location.reload(); }; }
 function warnSheet() { const m = MOD || {}, n = Math.min(4, +m.strikes || 0), L = m.last || {}; haptic("err"); if (m.status === "banned") return lockScreen();
   const auto = L.type === "strike" || (L.type === "timeout" || L.type === "suspend") && n > 1;
   openSheet(`<div style="text-align:center"><div class="mod-ic">${SHIELD}</div><h3 style="margin:0">${m.status === "timeout" ? "24 hour timeout" : m.status === "suspended" ? "Suspended for now" : auto ? "That didn't go up" : "A warning from the founder"}</h3>${auto ? `<p class="mute">It had a slur or hate speech in it. Swearing is fine here. That isn't.</p>` : L.note ? `<p>${esc(L.note)}</p>` : `<p class="mute">Something you posted broke the community rules.</p>`}${n ? `<div class="mod-st" aria-label="${n} of 4 strikes">${[1, 2, 3, 4].map(i => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</div><p><b>Strike ${n}.</b> ${NEXT[n]}</p>` : ""}${m.status !== "ok" && m.until ? `<p>You can post again ${esc(untilT(m.until))}.</p>` : ""}<button class="btn acc big" type="button" id="wsOk">Got it</button><button class="btn text" type="button" id="crOpen">Read the rules</button></div>`, () => { $("wsOk").onclick = () => { haptic(); closeSheet(); }; });

@@ -42,22 +42,24 @@ function fill_(d) {
   sh.getRange(n + 2, m["Let in"], add.length, 1).insertCheckboxes(); sh.getRange(n + 2, m["Signed up"], add.length, 1).setNumberFormat("mmm d, h:mm am/pm");
 }
 // the Members tab: everybody who made an account. It's rewritten every time, only Action, Reason and Notes are yours
-const MCOLS = ["No.", "Name", "Username", "Email", "Joined", "Invited by", "Last opened", "Days used", "This week", "Streak", "Status", "Action", "Reason", "Notes"];
+const MCOLS = ["No.", "Name", "Username", "Email", "Joined", "Invited by", "Last opened", "Days used", "This week", "Streak", "Status", "Action", "Reason (they see this)", "Notes"];
 const ACTS = ["Suspend 1 day", "Suspend 3 days", "Suspend 7 days", "Suspend 30 days", "Suspend until I lift it", "Lift suspension", "Delete forever"];
 function day_(s) { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s || ""); return m ? new Date(+m[1], m[2] - 1, +m[3]) : ""; }
 function members_(l) {
   const ss = SpreadsheetApp.getActive(), W = MCOLS.length; let sh = ss.getSheetByName("Members");
   if (!sh) { sh = ss.insertSheet("Members", 1); sh.setFrozenRows(1); sh.getRange(1, 1, 1, W).setValues([MCOLS]).setFontWeight("bold").setBackground("#121412").setFontColor("#c6f432").setVerticalAlignment("middle"); sh.setRowHeight(1, 34); [50, 150, 130, 230, 140, 130, 110, 90, 90, 70, 210, 200, 220, 260].forEach((w, i) => sh.setColumnWidth(i + 1, w)); ss.setActiveSheet(sheet_()); }
-  const n = Math.max(0, sh.getLastRow() - 1), mine = {}; if (n) sh.getRange(2, 1, n, W).getValues().forEach(r => { if (r[0] !== "") mine[r[0]] = r.slice(W - 3); });
-  const say = x => x.mod === "banned" ? "Suspended" + (x.until ? " until " + Utilities.formatDate(new Date(x.until), ss.getSpreadsheetTimeZone(), "MMM d, h:mm a") : "") : !x.setup ? "Never finished setup" : !x.days ? "Hasn't used it yet" : x.week >= 3 ? "Using it" : x.week ? "Here sometimes" : "Went quiet";
-  const v = l.map(x => [x.no, safe_(x.name), x.username ? "@" + x.username : "", safe_(x.email), new Date(x.at), safe_(x.by || (x.no === 1 ? "" : "Code")), day_(x.seen), x.days, x.week, x.streak || 0, say(x), ...(mine[x.no] || ["", "", ""]).map(safe_)].map((c, i) => i === 2 ? safe_(c) : c));
+  const n = Math.max(0, sh.getLastRow() - 1), mine = {}; if (n) sh.getRange(2, 1, n, W).getValues().forEach(r => { if (r[0] !== "") mine[r[0]] = { old: /^Suspended/.test(r[W - 4]), a: r[W - 3], why: r[W - 2], n: r[W - 1] }; });
+  const say = x => x.mod === "banned" ? "Suspended" + (x.until ? " until " + Utilities.formatDate(new Date(x.until), ss.getSpreadsheetTimeZone(), "MMM d, h:mm a") : "") : x.mod === "timeout" ? "Timeout, can't post" : x.mod === "suspended" ? "Suspended from social" : !x.setup ? "Never finished setup" : !x.days ? "Hasn't used it yet" : x.week >= 3 ? "Using it" : x.week ? "Here sometimes" : "Went quiet";
+  const v = l.map(x => [x.no, safe_(x.name), x.username ? "@" + x.username : "", safe_(x.email), new Date(x.at), safe_(x.by || (x.no === 1 ? "" : "Code")), day_(x.seen), x.days, x.week, x.streak || 0, say(x), ...(o => [o.a, x.mod === "banned" ? x.why : o.old ? "" : o.why, o.n])(mine[x.no] || {}).map(safe_)].map((c, i) => i === 2 ? safe_(c) : c));
   if (sh.getMaxRows() < v.length + 1) sh.insertRowsAfter(sh.getMaxRows(), v.length + 1 - sh.getMaxRows());
   if (v.length) { sh.getRange(2, 1, v.length, W).setValues(v); sh.getRange(2, 5, v.length, 1).setNumberFormat("mmm d, h:mm am/pm"); sh.getRange(2, 7, v.length, 1).setNumberFormat("mmm d"); sh.getRange(2, W - 2, v.length, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(ACTS, true).setAllowInvalid(true).build()); }
   if (n > v.length) sh.getRange(v.length + 2, 1, n - v.length, W).clearContent();
 }
 // the Action column: suspend, lift, delete. You can also type your own time, like "Suspend 12 hours"
 function acted_(e) {
-  const sh = e.range.getSheet(), W = MCOLS.length, c = W - 2, r = e.range.getRow(); if (r < 2 || e.range.getColumn() > c || e.range.getLastColumn() < c) return;
+  const sh = e.range.getSheet(), W = MCOLS.length, c = W - 2, r = e.range.getRow(); if (r < 2) return;
+  if (e.range.getColumn() === c + 1 && e.range.getLastRow() === r && e.range.getLastColumn() === c + 1) return rewhy_(sh, r, c);
+  if (e.range.getColumn() > c || e.range.getLastColumn() < c) return;
   const ss = SpreadsheetApp.getActive(), cell = sh.getRange(r, c);
   if (e.range.getNumRows() > 1 || e.range.getNumColumns() > 1) { sh.getRange(r, c, e.range.getNumRows(), 1).clearContent(); ss.toast("One person at a time.", "Nothing happened", 8); return; }
   locked_(() => {
@@ -66,7 +68,7 @@ function acted_(e) {
     let act = "", hours = null, m;
     if (/^lift/i.test(t)) act = "lift";
     else if (/^suspend/i.test(t)) { act = "suspend"; if ((m = /^suspend (\d+(?:\.\d+)?) ?(hour|day|week|month)s?$/i.exec(t))) hours = m[1] * { hour: 1, day: 24, week: 168, month: 720 }[m[2].toLowerCase()]; else if (!/^suspend until i lift it$/i.test(t)) return say("Say it like: Suspend 5 days"); }
-    else if (/^delete forever$/i.test(t)) return say("Sure? Type: delete " + who);
+    else if (/^delete forever$/i.test(t)) return say("Sure? Write why in Reason, then type here: delete " + who);
     else if (t.toLowerCase() === ("delete " + who).toLowerCase()) act = "delete";
     else return /^sure\?|^didn't work|^say it like/i.test(t) ? undefined : say(/^delete/i.test(t) ? "That name didn't match. Type: delete " + who : "Pick one from the list");
     say("Working on it...");
@@ -74,6 +76,11 @@ function acted_(e) {
       if (act === "delete") try { drop_(v[3]); } catch (x) {} ss.toast(act === "delete" ? who + " is gone, with all their data." : act === "lift" ? who + " is back in." : who + " is suspended.", "Wakora Lab", 8); }
     catch (err) { say("Didn't work: " + err.message); }
   });
+}
+// a new reason for someone who's suspended already shows up in their app right away
+function rewhy_(sh, r, c) {
+  const ss = SpreadsheetApp.getActive(); locked_(() => { const v = sh.getRange(r, 1, 1, MCOLS.length).getValues()[0]; if (!v[0] || !/^Suspended( until|$)/.test(v[c - 2])) return;
+    try { members_(call_({ do: "act", act: "why", no: v[0], email: v[3], why: v[c] }).members); ss.toast("They'll see the new reason.", "Wakora Lab", 5); } catch (err) { ss.toast(err.message, "The reason didn't save", 10); } });
 }
 // a deleted member leaves the Waitlist tab too
 function drop_(email) { const sh = sheet_(), m = cols_(sh), n = sh.getLastRow() - 1; if (n < 1) return; const l = sh.getRange(2, m["Email"], n, 1).getValues(); for (let i = n - 1; i >= 0; i--) if (String(l[i][0]).toLowerCase() === String(email).toLowerCase()) sh.deleteRow(i + 2); }
