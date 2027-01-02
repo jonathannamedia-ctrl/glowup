@@ -257,3 +257,10 @@ Spacing lives in one override block at the very end of the styles in index.html 
 ## "Contract", not "pact" (v7.9, Jan 1 2027)
 - People see the word "contract" everywhere (app, alerts, website). Code, tables, functions and CSS keep `pact`. Never show "pact" to anyone. First mention on a screen for new people: "a contract with your friends". Don't use the word near money or signup.
 - His one line for the app: "Wakora is where you and your friends lock in together."
+
+## Recap (v8.0, Jan 1 2027)
+- Monthly and yearly recap, code under "v8.0 recap" in app.js, all names start with `wr`. People see the word "recap", never "Wrapped" (that's Spotify's name). All worked out on the phone, nothing sent anywhere.
+- `wrDue()` decides when it's open: month = its last day through the 7th, year = Dec 31 through Jan 14. Needs 3 days with something logged, the year needs 2 different months. Outside that there's no trace of it in the app, on purpose.
+- One tile per day. `wrStats` counts, `wrSlides` picks screens (a screen without enough data is left out), each screen's `art` gives tile spots, `wrTick` moves them. New screen = one `add(...)`. Don't praise a low number and don't show mood, money or weight here. The picture people share (`wrCard`) only has days, streak, workouts, timer, XP.
+- Founder tools > Recap preview plays any of them on any day, also with made up numbers (`wrSample`, marked "Sample").
+- No alert goes out when it opens. Ask Jonathan first.
