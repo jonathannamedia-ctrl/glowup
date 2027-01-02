@@ -266,7 +266,8 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - No alert goes out when it opens. Ask Jonathan first.
 - Recap sharing: first button opens the phone's share menu with the picture (`navigator.share`). A web app can't open Instagram or TikTok's story screen directly. The App Store version can: Instagram needs a Facebook App ID, TikTok needs Share Kit and a client key.
 
-## Waitlist (v8.1, Jan 2 2027)
-- Founder tools > Waitlist. SQL `supabase/v80.sql`: `wl_list`, `wl_code` (one-time code each, kept in founder_codes), `wl_mark`, `wl_drop`, all founder only. App code starts with `wl`/`WL`.
-- Email: `supabase/functions/push/mail.ts`, action `waitlist` (check, test, send). Needs the secret `RESEND_API_KEY` and wakoralab.com verified at Resend. Without the key the app offers Copy invite instead. Free plan is 100 a day. Nobody gets an email unless Jonathan taps Send.
-- No texting: the waitlist has no phone numbers and no permission to text. It would need both, plus carrier registration.
+## Waitlist (v8.2, Jan 2 2027)
+- Lives in Jonathan's Google Sheet, NOT in the app (his call). `supabase/sheet.gs` is the script inside the sheet (the SETUP code is left out here on purpose, never commit it). It pulls every 5 minutes, and ticking "Let in" sends the invite.
+- Server: push function, action `sheet` in `supabase/functions/push/mail.ts` (pair, list, invite, remove). The sheet makes its own key at setup, the database keeps only a hash (`sheet_keys`). A new setup code: insert its sha256 with kind 'setup' and an `until`. SQL is `supabase/v81.sql`.
+- Signups give name, email, phone and a separate yes to texts (`sms_ok_at`). Never text anyone without it, and never outside +1. Sends are marked before they go out so nothing goes twice.
+- Secrets he adds himself in Supabase: RESEND_API_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM. Until then the sheet gives him links to send by hand.

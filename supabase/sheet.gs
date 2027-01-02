@@ -1,0 +1,58 @@
+// Wakora Lab waitlist. Paste all of this into Extensions > Apps Script, press Save, then Run.
+const SETUP = "__SETUP__";
+const SERVER = "https://zwjfgzvulmthyqhzwsaq.supabase.co/functions/v1/push";
+const APIKEY = "sb_publishable_OQ5VmFISx8PwmcukAT3ybA_6s1EP9Rv";
+const COLS = ["Let in", "Name", "Email", "Phone", "Bringing", "Texts OK", "Signed up", "Status", "Problem", "Invite link", "Notes", "ID"];
+const BRING = { me: "Just them", "2-3": "2 to 3 friends", "4-5": "4 to 5 friends", "6+": "6 or more" };
+
+function setup() {
+  const props = PropertiesService.getScriptProperties(), ss = SpreadsheetApp.getActive();
+  if (!props.getProperty("KEY")) props.setProperty("KEY", Utilities.getUuid() + Utilities.getUuid());
+  call_({ do: "pair", setup: SETUP });
+  let sh = ss.getSheetByName("Waitlist") || ss.insertSheet("Waitlist", 0);
+  if (!sh.getRange(1, 1).getValue()) sh.getRange(1, 1, 1, COLS.length).setValues([COLS]);
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("sync").timeBased().everyMinutes(5).create();
+  ScriptApp.newTrigger("ticked").forSpreadsheet(ss).onEdit().create();
+  onOpen(); sync(); ss.toast("Connected. New signups show up every 5 minutes.", "Wakora Lab", 10);
+}
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu("Wakora Lab").addItem("Check for new signups now", "sync").addItem("Send the invite again", "again").addItem("Remove from the waitlist", "remove").addToUi();
+}
+function call_(body) {
+  body.action = "sheet"; body.key = PropertiesService.getScriptProperties().getProperty("KEY");
+  const r = UrlFetchApp.fetch(SERVER, { method: "post", contentType: "application/json", headers: { apikey: APIKEY }, payload: JSON.stringify(body), muteHttpExceptions: true });
+  let d; try { d = JSON.parse(r.getContentText()); } catch (e) { d = { error: "The server didn't answer. Try again in a minute." }; }
+  if (d.error || r.getResponseCode() >= 400) throw new Error(d.error || "That didn't go through.");
+  return d;
+}
+function sheet_() { return SpreadsheetApp.getActive().getSheetByName("Waitlist"); }
+function cols_(sh) { const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], m = {}; COLS.forEach(c => { const i = h.indexOf(c); if (i < 0) throw new Error('The column "' + c + '" is missing. Put it back in row 1.'); m[c] = i + 1; }); return m; }
+// text people typed can't turn into a formula
+function safe_(v) { v = String(v == null ? "" : v); return /^[=+\-@\t\r']/.test(v) ? "'" + v : v; }
+function phone_(p) { const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(p || ""); return m ? "(" + m[1] + ") " + m[2] + "-" + m[3] : safe_(p); }
+function row_(x) { return { "Name": safe_(x.name), "Email": safe_(x.email), "Phone": phone_(x.phone), "Bringing": BRING[x.friends] || "", "Texts OK": x.sms ? "Yes" : "No", "Signed up": new Date(x.at), "Status": x.status, "Problem": x.note || "", "Invite link": x.link || "" }; }
+function fill_(d) {
+  const sh = sheet_(), m = cols_(sh), n = Math.max(0, sh.getLastRow() - 1), ids = n ? sh.getRange(2, m["ID"], n, 1).getValues().map(r => Number(r[0])) : [], by = {}; d.rows.forEach(x => by[x.id] = x);
+  if (n) Object.keys(row_({ at: 0 })).forEach(c => { const rg = sh.getRange(2, m[c], n, 1), v = rg.getValues(); rg.setValues(v.map((r, i) => [by[ids[i]] ? row_(by[ids[i]])[c] : r[0] instanceof Date ? r[0] : safe_(r[0])])); });
+  const add = d.rows.filter(x => ids.indexOf(x.id) < 0); if (!add.length) return;
+  if (sh.getMaxRows() < n + 1 + add.length) sh.insertRowsAfter(sh.getMaxRows(), add.length);
+  sh.getRange(n + 2, 1, add.length, sh.getLastColumn()).setValues(add.map(x => { const o = row_(x), a = Array(sh.getLastColumn()).fill(""); Object.keys(o).forEach(c => a[m[c] - 1] = o[c]); a[m["ID"] - 1] = x.id; a[m["Let in"] - 1] = x.status !== "Waiting"; return a; }));
+  sh.getRange(n + 2, m["Let in"], add.length, 1).insertCheckboxes(); sh.getRange(n + 2, m["Signed up"], add.length, 1).setNumberFormat("mmm d, h:mm am/pm");
+}
+function locked_(f) { const l = LockService.getScriptLock(); l.waitLock(60000); try { return f(); } finally { l.releaseLock(); } }
+function sync() { locked_(() => fill_(call_({ do: "list" }))); }
+// ticking "Let in" sends the invite
+function ticked(e) {
+  const sh = e.range.getSheet(); if (sh.getName() !== "Waitlist") return; const m = cols_(sh), r0 = Math.max(2, e.range.getRow()), r1 = e.range.getLastRow();
+  if (r1 < r0 || e.range.getColumn() > m["Let in"] || e.range.getLastColumn() < m["Let in"]) return;
+  const v = sh.getRange(r0, 1, r1 - r0 + 1, sh.getLastColumn()).getValues(), go = []; v.forEach((r, i) => { if (r[m["Let in"] - 1] === true && r[m["ID"] - 1] && /^(Waiting|Not sent)/.test(r[m["Status"] - 1])) go.push(i); }); if (!go.length) return;
+  const ss = SpreadsheetApp.getActive(), undo = l => l.forEach(i => sh.getRange(r0 + i, m["Let in"]).setValue(false));
+  if (go.length > 50) { undo(go); ss.toast("50 at a time, please.", "Wakora Lab"); return; }
+  try { locked_(() => { const d = call_({ do: "invite", ids: go.map(i => v[i][m["ID"] - 1]) }); fill_(d); ss.toast(d.email || d.sms ? "Done. Check the Status column." : "Invite links are ready. Email and texts aren't set up yet, so send the link yourself.", "Wakora Lab", 8); }); }
+  catch (err) { undo(go); ss.toast(err.message, "Nothing was sent", 10); }
+}
+function picked_() { const sh = sheet_(), g = SpreadsheetApp.getActiveRange(); if (!g || g.getSheet().getName() !== "Waitlist") return []; const m = cols_(sh), a = Math.max(2, g.getRow()), b = Math.min(sh.getLastRow(), g.getLastRow()); if (b < a) return []; return sh.getRange(a, 1, b - a + 1, sh.getLastColumn()).getValues().map((r, i) => ({ row: a + i, id: r[m["ID"] - 1], email: r[m["Email"] - 1], status: r[m["Status"] - 1] })).filter(x => x.id); }
+function sure_(t) { const ui = SpreadsheetApp.getUi(); return ui.alert("Wakora Lab", t, ui.ButtonSet.OK_CANCEL) === ui.Button.OK; }
+function again() { const l = picked_().filter(x => /^(Text|Email|Not sent)/.test(x.status)); if (!l.length) { SpreadsheetApp.getUi().alert("Click on someone you already let in, then try again."); return; } if (sure_("Send the invite again to " + l.map(x => x.email).join(", ") + "?")) locked_(() => fill_(call_({ do: "invite", again: true, ids: l.map(x => x.id) }))); }
+function remove() { const l = picked_(); if (!l.length) { SpreadsheetApp.getUi().alert("Click on the person first, then try again."); return; } if (sure_("Delete " + l.map(x => x.email).join(", ") + " for good? An invite they haven't used stops working.")) locked_(() => { call_({ do: "remove", ids: l.map(x => x.id) }); const sh = sheet_(); l.map(x => x.row).sort((a, b) => b - a).forEach(r => sh.deleteRow(r)); }); }

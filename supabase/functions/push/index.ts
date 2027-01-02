@@ -9,7 +9,7 @@
 //   test   -> sends a test notification to the caller's own devices
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { calAction, calDue, calFeed, routineDue, todoDue } from "./cal.ts";
-import { waitlistMail } from "./mail.ts";
+import { sheet } from "./mail.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -388,6 +388,7 @@ Deno.serve(async (req) => {
       return new Response(r ? `Wakora Lab: ${ev === "arrive" ? "got to" : "left"} ${r.name}` : "Wakora Lab: this link doesn't work anymore.", { status: r ? 200 : 404, headers: { ...CORS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }); }
     const body = await req.json().catch(() => ({}));
     if (body.action === "place") { const r = await place(admin, String(body.token ?? ""), String(body.ev ?? ""), !!body.late); return r ? json(r) : json({ error: "Unknown place" }, 404); }
+    if (body.action === "sheet") { const r = await sheet(admin, body, APP); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "vapid") return json({ key: (await getKeys(admin)).pub });
     if (body.action === "cal_due") { const [a, b, c] = await Promise.allSettled([calDue(admin, once, sendTo, APP), routineDue(admin, once, sendTo, APP), todoDue(admin, once, sendTo, APP)]); for (const x of [a, b, c]) if (x.status === "rejected") console.error("due", String(x.reason)); return json({ sent: a.status === "fulfilled" ? a.value : "failed", routine: b.status === "fulfilled" ? b.value : "failed", todos: c.status === "fulfilled" ? c.value : "failed" }); }
     if (body.action === "cron") return json({ sent: await cron(admin) });
@@ -395,7 +396,6 @@ Deno.serve(async (req) => {
     const { data: { user } } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null } };
     if (!user) return json({ error: "Please sign in again." }, 401);
     if (body.action === "test") return json({ sent: await sendTo(admin, [user.id], "test", { title: "Notifications are on", body: "This is what they look like. Lock in.", tag: "test" }) });
-    if (body.action === "waitlist") { const r = await waitlistMail(admin, user, body, APP); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "bot") { const r = await bot(admin, user.id, body); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "cal") { const r = await calAction(admin, user.id, body); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "close_account") { if (body.sure !== "DELETE") return json({ error: "Type DELETE to confirm." }, 400); const r = await closeAccount(admin, user.id, jwt); return json(r, "error" in r ? 400 : 200); }
