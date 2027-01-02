@@ -351,6 +351,8 @@ Deno.serve(async (req) => {
     const log = async (c: Call) => { spent.push(c); try { const { error } = await admin.from("ai_costs").insert({ user_id: who, kind: String(body.action ?? "?").slice(0, 20), ...c }); if (error) console.error("cost log", error.message); } catch { /* never block an answer over bookkeeping */ } };
     const claude = (m: string, sys: string, ms: Msg[], max?: number, js?: boolean) => askAI(log, body.action === "food" || body.action === "voice", m, sys, ms, max, js);
     if (body.action === "diag") { // temporary self-check: no secrets in the reply, only what works
+      const k = String(body.k ?? ""), { data: ok } = /^[0-9a-f-]{36}$/i.test(k) ? await admin.from("diag_key").select("k").eq("k", k).maybeSingle() : { data: null }; // founder only
+      if (!ok) return json({ error: "Founder only." }, 403);
       const out: Record<string, unknown> = { secret: secret ? secret.slice(0, 7) + "…" : "missing", claude: !!CLAUDE_KEY, google: GOOGLE_ON };
       try { const { error } = await admin.from("ai_usage").select("count").limit(1); out.db = error ? error.message : "ok"; } catch (e) { out.db = String(e); }
       try { const { error } = await admin.auth.getUser("bad.token.x"); out.auth = error ? error.message : "ok"; } catch (e) { out.auth = String(e); }

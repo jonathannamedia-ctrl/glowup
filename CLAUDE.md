@@ -249,3 +249,7 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - `stuck(u)`: logged on 3 different days and one was 7+ days after joining. 5 of those invited by one person = `ambassadors` row, badge (`social_profiles.amb`, set only by trigger `sp_amb`) and a note. Kept for good. The founder can't earn it.
 - No premium or money is promised anywhere in the app. Don't add that without Jonathan's yes.
 - Founder panel > Stay reads `stay_list`. Day 7 = opened it on day 6, 7 or 8, only people whose day 8 is over, without him and the practice friend.
+
+## Founder only (v7.8)
+- Anything for running the app (Founder tools, moderation, costs, funnel, Stay, practice friend) is only for member No. 1. Every database function for it starts with `is_founder(auth.uid())` and raises, its tables have no grants, and the app only draws it when `MEM.no === 1`. Any new admin thing needs all three.
+- The AI self-check (`diag`) needs `"k"`: `select k from diag_key` in the SQL editor. Never print it or put it in the app or repo.
