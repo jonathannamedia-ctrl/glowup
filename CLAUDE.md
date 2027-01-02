@@ -264,3 +264,4 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - One tile per day. `wrStats` counts, `wrSlides` picks screens (a screen without enough data is left out), each screen's `art` gives tile spots, `wrTick` moves them. New screen = one `add(...)`. Don't praise a low number and don't show mood, money or weight here. The picture people share (`wrCard`) only has days, streak, workouts, timer, XP.
 - Founder tools > Recap preview plays any of them on any day, also with made up numbers (`wrSample`, marked "Sample").
 - No alert goes out when it opens. Ask Jonathan first.
+- Recap sharing: first button opens the phone's share menu with the picture (`navigator.share`). A web app can't open Instagram or TikTok's story screen directly. The App Store version can: Instagram needs a Facebook App ID, TikTok needs Share Kit and a client key.
