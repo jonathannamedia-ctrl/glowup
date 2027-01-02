@@ -79,6 +79,8 @@ const later = (p: Promise<unknown>) => { const q = p.catch((e) => console.error(
 const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function sendTo(admin: DB, users: string[], pref: string, note: Note, from?: string) {
   users = [...new Set(users)].filter(Boolean); if (!users.length) return 0;
+  const { data: gone } = await admin.from("mod_status").select("user_id,until").eq("status", "banned").in("user_id", users); // suspended people get no alerts
+  if (gone?.length) { const no = new Set(gone.filter((g: { until: string | null }) => !g.until || Date.parse(g.until) > Date.now()).map((g: { user_id: string }) => g.user_id)); users = users.filter((u) => !no.has(u)); if (!users.length) return 0; }
   const [{ data: subs }, { data: prefs }] = await Promise.all([
     admin.from("push_subs").select("endpoint,p256dh,auth,user_id,open_until").in("user_id", users),
     admin.from("push_prefs").select("user_id,prefs").in("user_id", users)]);
@@ -121,12 +123,14 @@ const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Math.abs(Date.now(
 async function friendsOf(admin: DB, me: string) { const { data: f } = await admin.from("friendships").select("requester,addressee").eq("status", "accepted").or(`requester.eq.${me},addressee.eq.${me}`); return (f ?? []).map((r: { requester: string; addressee: string }) => r.requester === me ? r.addressee : r.requester) as string[]; }
 
 // "Delete my account": files first, then circles get a new owner, then the login itself. Every table row goes with the login.
+// by the person themselves (jwt) or by the founder from the sheet (no jwt)
 async function closeAccount(admin: DB, me: string, jwt: string) {
   const { data: m } = await admin.from("members").select("member_no").eq("id", me).maybeSingle();
   if (m?.member_no === 1) return { error: "This is the founder account. The app can't run without it, so it can't be deleted from here." };
   const fail = { error: "Couldn't delete it all. Try again in a minute, or email hello@wakoralab.com." };
   const { data: bank, error: be } = await admin.from("bank_items").select("id").eq("user_id", me).not("token", "is", null);
   if (be) { console.error("close bank", be.message); return fail; }
+  if (bank?.length && !jwt) return { error: "They have a bank linked, so this one can't be deleted from the sheet yet. Ask Claude." };
   if (bank?.length) { const r = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/bank", { method: "POST", headers: { Authorization: "Bearer " + jwt, "Content-Type": "application/json", apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "" }, body: JSON.stringify({ action: "wipe", tx: 1 }) }); if (!r.ok) { console.error("close wipe", r.status); return fail; } }
   const wipe = async (bucket: string, dir: string, deep = 0): Promise<void> => {
     for (let k = 0; k < 60; k++) {
@@ -399,7 +403,7 @@ Deno.serve(async (req) => {
       return new Response(r ? `Wakora Lab: ${ev === "arrive" ? "got to" : "left"} ${r.name}` : "Wakora Lab: this link doesn't work anymore.", { status: r ? 200 : 404, headers: { ...CORS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }); }
     const body = await req.json().catch(() => ({}));
     if (body.action === "place") { const r = await place(admin, String(body.token ?? ""), String(body.ev ?? ""), !!body.late); return r ? json(r) : json({ error: "Unknown place" }, 404); }
-    if (body.action === "sheet") { const r = await sheet(admin, body, APP); return json(r, "error" in r ? 400 : 200); }
+    if (body.action === "sheet") { const r = await sheet(admin, body, APP, (id: string) => closeAccount(admin, id, "")); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "vapid") return json({ key: (await getKeys(admin)).pub });
     if (body.action === "cal_due") { const [a, b, c] = await Promise.allSettled([calDue(admin, once, sendTo, APP), routineDue(admin, once, sendTo, APP), todoDue(admin, once, sendTo, APP)]); for (const x of [a, b, c]) if (x.status === "rejected") console.error("due", String(x.reason)); return json({ sent: a.status === "fulfilled" ? a.value : "failed", routine: b.status === "fulfilled" ? b.value : "failed", todos: c.status === "fulfilled" ? c.value : "failed" }); }
     if (body.action === "newmem") return json({ sent: await newMember(admin, String(body.id ?? "")) });
@@ -407,6 +411,7 @@ Deno.serve(async (req) => {
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: { user } } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null } };
     if (!user) return json({ error: "Please sign in again." }, 401);
+    if (body.action !== "close_account" && (await admin.rpc("mod_out", { u: user.id })).data) return json({ error: "This account is suspended." }, 403);
     if (body.action === "test") return json({ sent: await sendTo(admin, [user.id], "test", { title: "Notifications are on", body: "This is what they look like. Lock in.", tag: "test" }) });
     if (body.action === "bot") { const r = await bot(admin, user.id, body); return json(r, "error" in r ? 400 : 200); }
     if (body.action === "cal") { const r = await calAction(admin, user.id, body); return json(r, "error" in r ? 400 : 200); }

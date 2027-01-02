@@ -384,6 +384,7 @@ async function handle(req: Request, end: End): Promise<Response> {
     const { data: { user }, error: uerr } = jwt ? await admin.auth.getUser(jwt) : { data: { user: null }, error: null };
     if (!user) { console.error("auth failed", uerr?.message ?? "no token"); return json({ error: "Please sign in again." }, 401); }
 
+    if ((await admin.rpc("mod_out", { u: user.id })).data) return json({ error: "This account is suspended." }, 403);
     who = user.id;
     const kind = String(body.action ?? "");
     if (!LIMITS[kind]) return json({ error: "Unknown action" }, 400);

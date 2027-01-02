@@ -25,7 +25,7 @@ async function sendSms(r: Row, url: string): Promise<Sent> {
 
 const status = (r: Row) => r.in ? "In the app" : !r.code ? "Waiting" : r.sms_at && r.email_at ? "Texted and emailed" : r.sms_at ? "Texted" : r.email_at ? "Emailed" : "Not sent, use the link";
 const out = (l: Row[], app: string) => l.map((r) => ({ id: r.id, at: r.at, name: r.name, email: r.email, phone: r.phone, friends: r.friends, sms: r.sms_ok, status: status(r), note: r.note, link: r.code ? app + "?join=" + r.code : "" }));
-export async function sheet(admin: DB, b: { do?: string; key?: string; setup?: string; ids?: unknown[]; again?: boolean }, app: string) {
+export async function sheet(admin: DB, b: { do?: string; key?: string; setup?: string; ids?: unknown[]; again?: boolean; act?: string; no?: number; email?: string; hours?: number | null; why?: string }, app: string, close: (id: string) => Promise<{ error?: string }>) {
   const key = String(b.key ?? ""); if (key.length < 40 || key.length > 200) return { error: "This sheet isn't connected." }; const h = await hash(key);
   const must = async (q: Promise<{ data: unknown; error: unknown }>) => { const { data, error } = await q; if (error) throw error; return data; };
   if (b.do === "pair") return await must(admin.rpc("sheet_pair", { setup: await hash(String(b.setup ?? "")), k: h })) ? { ok: true } : { error: "That setup code was used already or ran out. Ask Claude for a new one." };
@@ -33,6 +33,12 @@ export async function sheet(admin: DB, b: { do?: string; key?: string; setup?: s
   const rows = async () => await must(admin.rpc("wl_rows")) as Row[], all = async () => ({ rows: out(await rows(), app), email: mailOn(), sms: smsOn() });
   if (b.do === "list") return await all();
   if (b.do === "members") return { members: await must(admin.rpc("mb_rows")) };
+  // suspend, lift or delete one member. The number and the email both have to match
+  if (b.do === "act") {
+    const email = String(b.email ?? ""), r = await must(admin.rpc("admin_act", { act: String(b.act ?? ""), no: Number(b.no) || 0, mail: email, hours: b.hours == null ? null : Number(b.hours), why: String(b.why ?? "") })) as { error?: string; id?: string };
+    if (r.error) return { error: r.error };
+    if (b.act === "delete") { const c = await close(r.id!); if (c.error) return { error: c.error }; await must(admin.from("waitlist").delete().ilike("email", email.trim().replace(/[\\%_]/g, "\\$&"))); }
+    return { members: await must(admin.rpc("mb_rows")), rows: out(await rows(), app) }; }
   const ids = (Array.isArray(b.ids) ? b.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 50); if (!ids.length) return { error: "Pick someone first." };
   if (b.do === "remove") { await must(admin.rpc("wl_drop", { ids })); return await all(); }
   if (b.do !== "invite") return { error: "Unknown action." };

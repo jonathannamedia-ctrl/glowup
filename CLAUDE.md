@@ -280,3 +280,8 @@ Spacing lives in one override block at the very end of the styles in index.html 
 - AI limits: `ai_take` hands out a ticket per call under one lock, `ai_holds` counts as spent until the real cost is in, `ai_back` refunds. Never go back to read-then-write.
 - `sp_honest` caps streak and XP by days the server really saw. `photos` bucket: pictures only, 10 MB.
 - Everybody who signed up: the Members tab in the Google Sheet (`mb_rows`, sheet action `members`, `members_` in sheet.gs). Never add age, journal, weight, food or money there. New account = alert to the founder (`newmem` in push, called by the database).
+
+## Admin powers from the sheet (v8.4, Jan 2 2027)
+- Members tab, Action column: suspend (preset or typed time), lift, delete. Delete needs "delete @name" typed. `acted_` in sheet.gs > push sheet action `act` > `admin_act` (service role only, number and email must match, not Member 1, 20 deletes a day, logged in `admin_log` without names) > `closeAccount`.
+- Suspended = `mod_status` 'banned' with an optional `until`. `api_gate` is the PostgREST pre-request check (`pgrst.db_pre_request` on role authenticator): it runs before EVERY table and function call, so keep it tiny and never let it error for normal people. To switch it off in an emergency: `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`
+- `mod_me` stays open for the lock screen. Files: policy `files_out`. ai and push functions check `mod_out` themselves, any NEW function has to do it too. Suspended people get no alerts.
